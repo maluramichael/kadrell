@@ -47,6 +47,10 @@ final class SessionRegistry {
     var pids: () -> [Int: String] = { [:] }
     var onChange: (([Session]) -> Void)?
     private var task: Task<Void, Never>?
+    /// Läuft gerade ein Poll, kam währenddessen ein weiterer Anstoß, und wer wartet auf dessen Ende (`pollNow`).
+    private var polling = false
+    private var pollAgain = false
+    private var pollWaiters: [CheckedContinuation<Void, Never>] = []
     /// Fenster versteckt oder App nicht aktiv (Menüleisten-Betrieb): seltener pollen, siehe `setBackground`.
     private(set) var isBackground = false
 
@@ -183,7 +187,28 @@ final class SessionRegistry {
         if changed || message != nil { onChange?(sessions) }
     }
 
+    /// Nie zwei Polls gleichzeitig: Poll-Schleife, `setBackground`, Reload und Versionsprüfung stoßen unabhängig an.
+    /// Parallel liefen `Transcript.refresh` und der Transcript-Cache doppelt (Absturz in 1.88.0, doppelt gezählte
+    /// Nachrichten). Wer während eines Polls anstößt, bekommt genau einen Nachlauf und kehrt erst nach ihm zurück,
+    /// sieht also wie bisher einen frischen Stand.
     func pollNow() async {
+        if polling {
+            pollAgain = true
+            await withCheckedContinuation { pollWaiters.append($0) }
+            return
+        }
+        polling = true
+        repeat {
+            pollAgain = false
+            await pollOnce()
+        } while pollAgain
+        polling = false
+        let waiters = pollWaiters
+        pollWaiters = []
+        for w in waiters { w.resume() }
+    }
+
+    private func pollOnce() async {
         let pids = pids(), priorSessions = sessions, configDir = cli.configDir
         // Gemeldete Kacheln, deren Prozess weg ist, fallen zurück auf den Poll.
         reported.formIntersection(pids.values)

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Letzte Textantwort von Claude aus dem Transcript `<configDir>/projects/<slug>/<sessionId>.jsonl` (`ClaudeCLI.configDir`).
 enum Transcript {
@@ -20,7 +21,9 @@ enum Transcript {
 
     /// Kein Treffer bei der Pfadsuche: Zeitpunkt, ab dem wieder gesucht werden darf, statt bei jedem Poll erneut
     /// den ganzen Ordner zu scannen (z. B. eine brandneue Session, deren Transcript noch nicht geschrieben ist).
-    nonisolated(unsafe) private static var notFoundUntil: [String: Date] = [:]
+    /// Hinter einem Mutex: `refresh` läuft abseits des Main-Threads, und ohne Schutz endeten zwei gleichzeitige
+    /// Aufrufer im Absturz (1.88.0, siehe `ConcurrentPollTests`).
+    private static let notFoundUntil = Mutex<[String: Date]>([:])
 
     /// Liest nur Transcripts neu, deren Größe sich geändert hat, gewachsene nur ab der alten Größe statt komplett.
     /// `wantText`: `lastText` kostet eine eigene JSON-Passage, nötig nur wenn `Settings.showLastMessage` an ist.
@@ -28,12 +31,7 @@ enum Transcript {
         var out: [String: Entry] = [:]
         let now = Date()
         for id in sessionIds {
-            let resolved: String?
-            if let p = cache[id]?.path { resolved = p }
-            else if let until = notFoundUntil[id], until > now { continue }
-            else if let p = path(sessionId: id, configDir: configDir) { notFoundUntil[id] = nil; resolved = p }
-            else { notFoundUntil[id] = now.addingTimeInterval(30); continue }
-            guard let path = resolved else { continue }
+            guard let path = cache[id]?.path ?? resolve(id, configDir: configDir, now: now) else { continue }
             let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? UInt64) ?? 0
             if let old = cache[id] {
                 if old.size == size { out[id] = old; continue }
@@ -43,6 +41,14 @@ enum Transcript {
             out[id] = readFull(path: path, size: size, wantText: wantText)
         }
         return out
+    }
+
+    /// Pfad eines noch nicht gecachten Transcripts. Kein Treffer sperrt die sessionId 30 s lang für weitere Suchen.
+    private static func resolve(_ id: String, configDir: String, now: Date) -> String? {
+        if let until = notFoundUntil.withLock({ $0[id] }), until > now { return nil }
+        let found = path(sessionId: id, configDir: configDir)
+        notFoundUntil.withLock { $0[id] = found == nil ? now.addingTimeInterval(30) : nil }
+        return found
     }
 
     /// Nur die seit `old.size` neu geschriebenen Bytes lesen und parsen; wo nichts Neueres trifft, gilt der alte Wert.
