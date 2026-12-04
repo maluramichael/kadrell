@@ -165,7 +165,7 @@ final class AccountService {
         return accounts.map { a in
             LimitSource(id: a.id, title: a.title, detail: Self.usageDetail(a.usage, session: a.hasSessionLimit),
                         kinds: a.hasSessionLimit ? LimitKind.allCases : [.weekly, .fable],
-                        current: a.usage.map { UsageSample(account: a.id, usage: $0) })
+                        current: a.usage.map { UsageSample(account: a.id, usage: $0) }, weeklyResets: a.usage?.weeklyResets)
         }
     }
 

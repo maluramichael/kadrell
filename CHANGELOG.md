@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 1.90.0 (2026-12-04)
+
+- Feature: Die Limit-Charts der Statistik zeigen den Tagesplan als rote Stufenlinie: wie viel vom 7-Tage-Limit man an jedem Tag seit dem Reset bei gleichmäßiger Nutzung verbraucht haben dürfte (14 %, 28 %, … 100 %).
+
 ## 1.89.1 (2026-11-22)
 
 - Fix: Kadrell stürzt nicht mehr ab, wenn mehrere Aktualisierungen der Session-Liste gleichzeitig anlaufen, etwa beim Zurückwechseln zu Kadrell. Nachrichten werden dabei auch nicht mehr doppelt gezählt.

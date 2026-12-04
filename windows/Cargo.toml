@@ -1,6 +1,6 @@
 [package]
 name = "kadrell"
-version = "1.89.1"
+version = "1.90.0"
 edition = "2021"
 description = "Kadrell für Windows: alle Claude-Code-Sessions in einem Terminalfenster, steuerbar wie die Mac-App"
 license = "MIT"

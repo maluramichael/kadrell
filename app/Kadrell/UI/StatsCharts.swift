@@ -216,6 +216,10 @@ struct LimitsSection: View {
                         Text(kind.label).font(Theme.ui(11)).foregroundStyle(Theme.mutedColor)
                     }
                 }
+                HStack(spacing: 4) {
+                    Swatch(color: Theme.errorColor)
+                    Text("Tagesplan").font(Theme.ui(11)).foregroundStyle(Theme.mutedColor)
+                }
             }
             LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
                 ForEach(snapshot.limits) { LimitCard(account: $0, snapshot: snapshot) }
@@ -252,6 +256,12 @@ private struct LimitCard: View {
     private var chart: some View {
         Chart {
             DaySeparators(days: snapshot.days, range: snapshot.range)
+            // Tagesplan unter den Messwerten: dünn und durchgezogen, damit er sich von den gestrichelten Lücken abhebt.
+            ForEach(account.ceilings) { step in
+                RuleMark(xStart: .value("Zeit", step.start), xEnd: .value("Zeit", step.end), y: .value("Prozent", step.value))
+                    .foregroundStyle(Theme.errorColor.opacity(0.85))
+                    .lineStyle(StrokeStyle(lineWidth: 1.5))
+            }
             // Nicht gemessen: gestrichelt, dünner und blasser, damit die Messwerte vorn bleiben.
             ForEach(account.bridges) { point in
                 LineMark(x: .value("Zeit", point.date), y: .value("Prozent", point.value), series: .value("Linie", point.series))
