@@ -26,6 +26,8 @@ pub fn windows_default(action: HotkeyAction) -> Option<Hotkey> {
         HotkeyAction::NextSession => alt_shift("j"),
         HotkeyAction::PrevSession => alt_shift("k"),
         HotkeyAction::LastSession => alt_shift("l"),
+        // Alt+W ist „Session schließen“ (⌘W), die nächste wartende rückt auf Strg+Alt+W (W ist kein AltGr-Zeichen).
+        HotkeyAction::NextWaiting => Some(Hotkey::new(mods::COMMAND | mods::OPTION, "w")),
         HotkeyAction::CycleSort => alt_shift("o"),
         HotkeyAction::ToggleGrouping => alt_shift("u"),
         HotkeyAction::ShowExtensions => alt_shift("e"),
@@ -203,6 +205,14 @@ mod tests {
         let mac = table(Platform::Mac);
         assert_eq!(mac.lookup(&ctrl_alt), Some(HotkeyAction::ResizeLeft));
         assert_eq!(mac.lookup(&KeyInput { platform: true, alt: true, ..input("left") }), None);
+    }
+
+    #[test]
+    fn alt_w_is_left_to_close_session_and_next_waiting_moves_to_ctrl_alt_w() {
+        let t = table(Platform::Windows);
+        assert_eq!(t.lookup(&alt("w")), None, "Alt+W gehört der festen Bindung „Session schließen“");
+        assert_eq!(t.lookup(&KeyInput { control: true, alt: true, ..input("w") }), Some(HotkeyAction::NextWaiting));
+        assert!(crate::keys::is_reserved(crate::keys::Physical { ctrl: false, alt: true, shift: false }, "w"));
     }
 
     #[test]

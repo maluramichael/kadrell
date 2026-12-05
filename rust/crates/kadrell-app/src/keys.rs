@@ -126,6 +126,7 @@ pub const FIXED: &[(&str, &str)] = &[
     ("menus: Zahnrad-Menü (nur Windows)", "f10"),
     ("menus: Beenden", "cmd-q"),
     ("menus: Fenster schließen", "cmd-shift-w"),
+    ("menus: Session schließen", "cmd-w"),
     ("menus: Neues Fenster", "cmd-shift-t"),
     ("menus: Alle Sessions auswählen", "cmd-shift-a"),
     ("windows: Baum ein/aus", "cmd-b"),

@@ -108,7 +108,7 @@ fn file_menu() -> MenuDef {
             item(de!("Neues Fenster"), shortcut("⇧⌘T"), NewWindow),
             item(de!("Fenster schließen"), shortcut("⇧⌘W"), CloseWindow),
             Entry::Separator,
-            item(de!("Session schließen"), shortcut_mac_only("⌘W"), CloseSession),
+            item(de!("Session schließen"), shortcut("⌘W"), CloseSession),
         ],
     )
 }
@@ -298,6 +298,7 @@ pub fn init(cx: &mut App) {
     // Alt+F4 und der rote Knopf verstecken nur das Fenster (`tray_wire`), beendet wird mit Alt+Q, über das Menü oder das Tray.
     cx.bind_keys([
         KeyBinding::new(key("cmd-q"), Quit, None),
+        KeyBinding::new(key("cmd-w"), CloseSession, None),
         KeyBinding::new(key("cmd-shift-w"), CloseWindow, None),
         KeyBinding::new(key("cmd-shift-t"), NewWindow, None),
     ]);
