@@ -383,7 +383,7 @@ mod tests {
     fn fit_path_keeps_two_characters_for_dot_folders_and_the_drive() {
         let chars = |s: &str| s.chars().count() as f32;
         assert_eq!(fit_path("~/.claude/projekt", 1., chars), "~/.c/projekt");
-        assert_eq!(fit_path("C:/development/kadrell", 1., chars), "C:/d/kadrell");
+        assert_eq!(fit_path("D:/development/kadrell", 1., chars), "D:/d/kadrell");
         assert_eq!(fit_path("/usr/local/bin/x", 1., chars), "/u/l/b/x", "führendes Leerstück bleibt");
     }
 
