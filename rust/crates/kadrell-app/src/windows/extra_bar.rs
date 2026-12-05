@@ -77,7 +77,7 @@ impl ExtraWindow {
             usage: Some(usage),
             compact: false,
         };
-        bar(&shared.clock, &ctl, cx).into_any_element()
+        bar(&shared.clock, &ctl, &self.modes.menubar, cx).into_any_element()
     }
 
     /// AUTO und SYNC gelten je Fenster; der Ton ist der des Hauptfensters.

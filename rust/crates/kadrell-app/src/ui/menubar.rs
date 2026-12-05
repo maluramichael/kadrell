@@ -1,30 +1,34 @@
-//! Gezeichnete Menüleiste für Windows (GPUI hat dort kein App-Menü). Mit Maus und Tastatur bedienbar:
-//! Alt allein öffnet und schließt, Pfeile wechseln Menü und Eintrag, Enter löst aus, Esc schließt. Untermenüs
-//! („Verschieben nach“, „Kachel wählen“) klappen beim Darüberfahren oder mit → bzw. Enter nach rechts auf, ← schließt
-//! sie. Der Zustand der Einträge (ausgegraut, abgehakt, Belegung der Kürzel) kommt als Schnappschuss von der Shell
+//! Zahnrad-Menü für Windows (GPUI hat dort kein App-Menü). Das Zahnrad steht rechts in der Leiste neben der Uhr und
+//! öffnet ein Popup: oben die Menüs als Reiter (Kadrell, Datei, Bearbeiten …), darunter die Einträge des gewählten.
+//! Klick aufs Zahnrad oder F10 öffnet und schließt, ←/→ wechseln den Reiter, ↑/↓ den Eintrag, Enter löst aus, Esc
+//! schließt. Untermenüs („Verschieben nach“, „Kachel wählen“) klappen beim Darüberfahren, mit ← oder Enter nach links
+//! auf (rechts ist der Fensterrand), → schließt sie. Alt allein öffnet nichts: das nahm der Terminal-Kachel den Fokus.
+//! Der Zustand der Einträge (ausgegraut, abgehakt, Belegung der Kürzel) kommt als Schnappschuss von der Shell
 //! (`set_context`). Auf macOS ersetzt die System-Menüleiste (`menus::init`) diese Ansicht, sie bleibt dort leer.
 
 use gpui::{
-    Context, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, anchored, deferred, div, point, prelude::FluentBuilder, px,
+    Anchor, Context, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point, prelude::FluentBuilder, px,
 };
+use kadrell_i18n::trd;
 
-use super::theme;
+use super::{icons, theme, tooltip};
 use crate::menu_ctx::MenuContext;
 use crate::menus::{Entry, MenuDef, menus_for};
 
-/// Höhe der Titelzeile, darunter beginnt das Dropdown.
+/// Höhe der Titelzeile (Windows), Overlays beginnen darunter.
 pub const TITLE_HEIGHT: f32 = 32.;
 const ROW_HEIGHT: f32 = 26.;
 /// Trennlinie: 1 px Linie plus 4 px Rand oben und unten.
 const SEPARATOR_HEIGHT: f32 = 9.;
 const PANEL_PAD: f32 = 4.;
-/// Zeichenbreite der Terminalschrift bei 12 px, damit Breiten und Lage der Dropdowns feststehen.
+/// Zeichenbreite der Terminalschrift bei 12 px, damit Breiten und Lage der Untermenüs feststehen.
 const CHAR_W: f32 = 7.3;
 const TITLE_PAD: f32 = 10.;
-const BAR_LEFT: f32 = 4.;
+/// Fläche des Zahnrads in der Leiste (ohne UI-Größe); `ui::bar` hält sie bei der Nutzung frei.
+pub const GEAR_WIDTH: f32 = 22.;
 
-/// Ebene eines Eintrags: das Dropdown oder sein aufgeklapptes Untermenü.
+/// Ebene eines Eintrags: das Popup oder sein aufgeklapptes Untermenü.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Level {
     Top,
@@ -34,41 +38,14 @@ enum Level {
 pub struct MenuBar {
     menus: Vec<MenuDef>,
     ctx: MenuContext,
+    /// Offen mit dem gewählten Reiter.
     open: Option<usize>,
     active: Option<usize>,
-    /// Aufgeklapptes Untermenü: Zeile im Dropdown und markierter Eintrag darin.
+    /// Aufgeklapptes Untermenü: Zeile im Popup und markierter Eintrag darin.
     sub: Option<usize>,
     sub_active: Option<usize>,
     focus: FocusHandle,
     restore: Option<FocusHandle>,
-    alt: AltTap,
-    /// Hält den Tasten-Interceptor am Leben (`AltTap::key`), bis die Leiste verschwindet.
-    _keys: Subscription,
-}
-
-/// Alt allein: gedrückt und losgelassen, ohne dass dazwischen eine andere Taste kam.
-#[derive(Default)]
-struct AltTap {
-    clean: bool,
-}
-
-impl AltTap {
-    /// Modifier haben sich geändert; `true`, wenn Alt jetzt losgelassen wurde und rein geblieben war.
-    fn modifiers(&mut self, m: Modifiers) -> bool {
-        if m.alt {
-            self.clean = !m.control && !m.shift && !m.platform;
-            return false;
-        }
-        std::mem::take(&mut self.clean)
-    }
-
-    /// Eine Taste kam dazwischen: aus Alt wird ein Kürzel-Modifier. Alt selbst zählt nicht (GPUI meldet das Loslassen
-    /// einer einzelnen Modifier-Taste als Tastendruck mit dem Namen der Taste).
-    fn key(&mut self, ks: &Keystroke) {
-        if !ks.is_modifier_key() {
-            self.clean = false;
-        }
-    }
 }
 
 impl Focusable for MenuBar {
@@ -103,8 +80,10 @@ fn entries_width(entries: &[Entry]) -> f32 {
     entries.iter().map(row_chars).fold(0., f32::max) * CHAR_W + 64.
 }
 
-fn panel_width(menu: &MenuDef) -> f32 {
-    entries_width(&menu.entries)
+/// Breite des Popups: so breit wie die Reiterzeile bzw. das breiteste Menü, damit es beim Reiterwechsel nicht springt.
+fn popup_width(menus: &[MenuDef]) -> f32 {
+    let tabs = menus.iter().map(|m| title_width(&m.name)).sum::<f32>() + 2. * PANEL_PAD + 2.;
+    menus.iter().map(|m| entries_width(&m.entries)).fold(tabs, f32::max)
 }
 
 /// Abstand der Zeile `j` vom oberen Rand der Liste (Trennlinien sind niedriger als Einträge).
@@ -125,27 +104,13 @@ fn next_enabled(entries: &[Entry], from: Option<usize>, dir: isize) -> Option<us
     None
 }
 
-/// Alt allein für die gezeichnete Menüleiste in dem Fenster, dessen Wurzel `root` ist (Hauptfenster und weitere Fenster
-/// teilen den Code, jedes hat seine eigene `MenuBar`). Dass eine Taste dazwischen kam, meldet der Interceptor in
-/// `MenuBar::new`: der läuft auch bei Alt+N, wo GPUI die Aktion behandelt, bevor Listener an den Elementen laufen.
-pub fn attach_hooks<E: InteractiveElement>(root: E, menubar: &gpui::Entity<MenuBar>) -> E {
-    let on_mod = menubar.clone();
-    root.on_modifiers_changed(move |ev, window, cx| on_mod.update(cx, |m, cx| m.on_modifiers(ev, window, cx)))
-}
-
 impl MenuBar {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let ctx = MenuContext::live();
-        // Jede Leiste hört auf alle Fenster: Alt ist nur im Fenster mit dem Fokus gedrückt, dort ist `clean` gesetzt, in
-        // den anderen ist das Zurücksetzen wirkungslos.
-        let this = cx.entity().downgrade();
-        let keys = cx.intercept_keystrokes(move |ev, _, cx| {
-            this.update(cx, |m, _| m.alt.key(&ev.keystroke)).ok();
-        });
-        MenuBar { menus: menus_for(&ctx), ctx, open: None, active: None, sub: None, sub_active: None, focus: cx.focus_handle(), restore: None, alt: AltTap::default(), _keys: keys }
+        MenuBar { menus: menus_for(&ctx), ctx, open: None, active: None, sub: None, sub_active: None, focus: cx.focus_handle(), restore: None }
     }
 
-    /// Ist ein Menü offen? Dann gehört ihm die Tastatur (`Shell::sync` holt den Fokus nicht an die Kachel zurück).
+    /// Ist das Menü offen? Dann gehört ihm die Tastatur (`Shell::sync` holt den Fokus nicht an die Kachel zurück).
     pub fn is_open(&self) -> bool {
         self.open.is_some()
     }
@@ -163,11 +128,16 @@ impl MenuBar {
         self.menus = menus_for(ctx);
     }
 
-    /// Öffnet ein Menü nach Namen, für Screenshots ohne Eingabe (`KADRELL_DEV_MENU=Datei`).
+    /// Öffnet das Menü mit dem Reiter nach Namen, für Screenshots ohne Eingabe (`KADRELL_DEV_MENU=Datei`).
     pub fn open_named(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(i) = self.menus.iter().position(|m| m.name == name || m.key == name) {
             self.open(i, window, cx);
         }
+    }
+
+    /// Zahnrad oder F10: öffnet mit dem ersten Reiter bzw. schließt.
+    pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open.is_some() { self.close(window, cx) } else { self.open(0, window, cx) }
     }
 
     fn open(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -196,19 +166,7 @@ impl MenuBar {
         self.sub_active = None;
     }
 
-    fn toggle(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.open == Some(i) { self.close(window, cx) } else { self.open(i, window, cx) }
-    }
-
-    /// Alt allein (gedrückt und losgelassen, ohne andere Taste dazwischen) öffnet das erste Menü oder schließt.
-    pub fn on_modifiers(&mut self, ev: &ModifiersChangedEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.alt.modifiers(ev.modifiers) {
-            return;
-        }
-        if self.open.is_some() { self.close(window, cx) } else { self.open(0, window, cx) }
-    }
-
-    /// Einträge des offenen Menüs bzw. seines aufgeklappten Untermenüs.
+    /// Einträge des gewählten Reiters bzw. seines aufgeklappten Untermenüs.
     fn entries(&self, level: Level) -> &[Entry] {
         let Some(menu) = self.open.and_then(|i| self.menus.get(i)) else { return &[] };
         match level {
@@ -220,7 +178,7 @@ impl MenuBar {
         }
     }
 
-    /// Eintrag auslösen: ein Untermenü klappt auf, alles andere schließt die Leiste und sendet die Aktion.
+    /// Eintrag auslösen: ein Untermenü klappt auf, alles andere schließt das Menü und sendet die Aktion.
     fn activate(&mut self, level: Level, j: usize, window: &mut Window, cx: &mut Context<Self>) {
         let action = match self.entries(level).get(j) {
             Some(Entry::Sub { entries, .. }) => {
@@ -271,12 +229,13 @@ impl MenuBar {
         self.open(((i as isize + dir).rem_euclid(n)) as usize, window, cx);
     }
 
-    /// →: ein Untermenü aufklappen, sonst zum nächsten Menü. ←: das Untermenü zuklappen, sonst zum vorigen Menü.
+    /// ←: ein Untermenü aufklappen (es liegt links), sonst zum vorigen Reiter. →: das Untermenü zuklappen, sonst zum
+    /// nächsten Reiter.
     fn step_side(&mut self, dir: isize, window: &mut Window, cx: &mut Context<Self>) {
         let on_sub = self.active.is_some_and(|j| matches!(self.entries(Level::Top).get(j), Some(Entry::Sub { .. })));
         match (dir, self.sub.is_some(), on_sub) {
-            (1, false, true) => self.activate(Level::Top, self.active.unwrap_or(0), window, cx),
-            (-1, true, _) => {
+            (-1, false, true) => self.activate(Level::Top, self.active.unwrap_or(0), window, cx),
+            (1, true, _) => {
                 self.close_sub();
                 cx.notify();
             }
@@ -308,27 +267,45 @@ impl MenuBar {
         cx.stop_propagation();
     }
 
-    fn title(&self, i: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// Das Zahnrad in der Leiste.
+    fn gear(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = theme(cx);
-        let open = self.open == Some(i);
-        let name = self.menus[i].name.clone();
+        let k = crate::appearance::current(cx).scale;
+        let open = self.open.is_some();
         div()
-            .id(("menu-title", i))
+            .id("menu-gear")
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
-            .h_full()
-            .w(px(title_width(&name)))
-            .text_color(t.fg)
+            .w(px(GEAR_WIDTH * k))
+            .h(px(20. * k))
+            .rounded(px(5. * k))
             .when(open, |d| d.bg(t.surface))
             .hover(move |s| s.bg(t.surface))
-            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| this.toggle(i, window, cx)))
-            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                if *hovered && this.open.is_some() && this.open != Some(i) {
-                    this.open(i, window, cx);
-                }
-            }))
+            .aria_label(trd!("Menü (F10)"))
+            .tooltip(tooltip::text(trd!("Menü (F10)")))
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| this.toggle(window, cx)))
+            .child(icons::gear_scaled(if open { t.fg } else { t.sub }, k))
+    }
+
+    /// Ein Reiter oben im Popup.
+    fn tab(&self, i: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let t = theme(cx);
+        let on = self.open == Some(i);
+        let name = self.menus[i].name.clone();
+        div()
+            .id(("menu-tab", i))
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .h(px(ROW_HEIGHT))
+            .w(px(title_width(&name)))
+            .text_color(if on { t.fg } else { t.sub })
+            .when(on, |d| d.bg(t.surface))
+            .hover(move |s| s.bg(t.surface))
+            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| this.open(i, window, cx)))
             .child(name)
     }
 
@@ -346,7 +323,7 @@ impl MenuBar {
         let (label, shortcut) = match entry {
             Entry::Separator => return div().h(px(1.)).mx(px(8.)).my(px(4.)).bg(t.line).into_any_element(),
             Entry::Item { label, shortcut, .. } => (label.clone(), shortcut.clone()),
-            Entry::Sub { label, .. } => (label.clone(), "▸".to_string()),
+            Entry::Sub { label, .. } => (label.clone(), "◂".to_string()),
             Entry::Choice { label, .. } => (label.clone(), String::new()),
         };
         let enabled = is_enabled(entry);
@@ -378,8 +355,8 @@ impl MenuBar {
             .into_any_element()
     }
 
-    /// Eine Liste von Einträgen als Panel.
-    fn panel(&self, level: Level, entries: &[Entry], width: f32, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+    /// Rahmen eines Panels; `head` steht über den Einträgen (die Reiterzeile).
+    fn panel(&self, level: Level, entries: &[Entry], width: f32, head: Option<gpui::AnyElement>, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let t = theme(cx);
         let rows: Vec<_> = entries.iter().enumerate().map(|(j, e)| self.row(level, j, e, cx)).collect();
         div()
@@ -388,59 +365,69 @@ impl MenuBar {
             .flex()
             .flex_col()
             .w(px(width))
-            .py(px(PANEL_PAD))
             .bg(t.panel)
             .border_1()
             .border_color(t.line)
             .shadow_lg()
-            .children(rows)
+            .children(head)
+            .child(div().flex().flex_col().py(px(PANEL_PAD)).children(rows))
     }
 
-    /// Das aufgeklappte Untermenü rechts neben seiner Zeile.
-    fn flyout(&self, x: f32, width: f32, menu: &MenuDef, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    fn tabs(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let t = theme(cx);
+        let tabs: Vec<_> = (0..self.menus.len()).map(|i| self.tab(i, cx).into_any_element()).collect();
+        div().flex().flex_none().px(px(PANEL_PAD)).border_b_1().border_color(t.line).children(tabs).into_any_element()
+    }
+
+    /// Das aufgeklappte Untermenü links neben seiner Zeile. Ursprung ist die rechte obere Ecke des Popups.
+    fn flyout(&self, width: f32, menu: &MenuDef, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let j = self.sub?;
         let Some(Entry::Sub { entries, .. }) = menu.entries.get(j) else { return None };
-        let y = TITLE_HEIGHT - 1. + 1. + PANEL_PAD + row_offset(&menu.entries, j) - PANEL_PAD;
-        let panel = self.panel(Level::Sub, entries, entries_width(entries), cx);
-        Some(deferred(anchored().position(point(px(x + width - 2.), px(y))).child(panel)).with_priority(3))
+        // Oberkante: Rand und Reiterzeile samt Linie, dann die Zeile; das Untermenü steht mit seinem Rand eine Zeile höher.
+        let y = 1. + ROW_HEIGHT + 1. + row_offset(&menu.entries, j);
+        let panel = self.panel(Level::Sub, entries, entries_width(entries), None, cx);
+        Some(deferred(anchored().anchor(Anchor::TopRight).offset(point(px(2. - width), px(y))).child(panel)).with_priority(3))
     }
 
-    fn dropdown(&self, i: usize, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let x = BAR_LEFT + self.menus[..i].iter().map(|m| title_width(&m.name)).sum::<f32>();
+    /// Popup unter dem Zahnrad, rechtsbündig. Ein Klick daneben schließt es, auch einer aufs Zahnrad.
+    fn popup(&self, i: usize, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let width = popup_width(&self.menus);
         let menu = &self.menus[i];
-        let width = panel_width(menu);
-        let panel = self.panel(Level::Top, &menu.entries, width, cx);
+        let head = self.tabs(cx);
+        let panel = self.panel(Level::Top, &menu.entries, width, Some(head), cx);
         let view = window.viewport_size();
-        let blocker = div()
-            .w(view.width)
-            .h(view.height - px(TITLE_HEIGHT))
-            .on_any_mouse_down(cx.listener(|this, _, window, cx| this.close(window, cx)));
+        // Unterkante der Leiste: das Zahnrad (20 hoch) steht mittig in der Zeile, darunter die Fuge von 2 px.
+        let k = crate::appearance::current(cx).scale;
+        let below = (crate::appearance::metrics::bar_height(k) - 2. - 20. * k) / 2. + 2.;
+        let blocker = div().w(view.width).h(view.height).on_any_mouse_down(cx.listener(|this, _, window, cx| this.close(window, cx)));
+        // Null große Stelle an der rechten unteren Ecke des Zahnrads: dort hängen Popup und Untermenü.
         div()
-            .child(deferred(anchored().position(point(px(0.), px(TITLE_HEIGHT))).child(blocker)).with_priority(1))
-            .child(deferred(anchored().position(point(px(x), px(TITLE_HEIGHT - 1.))).child(panel)).with_priority(2))
-            .children(self.flyout(x, width, menu, cx))
+            .absolute()
+            .right_0()
+            .bottom(px(-below))
+            .child(deferred(anchored().position(point(px(0.), px(0.))).child(blocker)).with_priority(1))
+            .child(deferred(anchored().anchor(Anchor::TopRight).child(panel)).with_priority(2))
+            .children(self.flyout(width, menu, cx))
     }
 }
 
 impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut row = div()
+        let root = div()
             .id("menubar")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)))
+            .relative()
             .flex()
             .flex_none()
-            .h_full()
-            .pl(px(BAR_LEFT));
+            .items_center();
         if cfg!(target_os = "macos") {
-            return row;
+            return root;
         }
-        for i in 0..self.menus.len() {
-            row = row.child(self.title(i, cx));
-        }
+        let root = root.child(self.gear(cx));
         match self.open {
-            Some(i) => row.child(self.dropdown(i, window, cx)),
-            None => row,
+            Some(i) => root.child(self.popup(i, window, cx)),
+            None => root,
         }
     }
 }
@@ -464,46 +451,6 @@ mod tests {
         assert_eq!(next_enabled(&[item(false)], None, 1), None);
     }
 
-    fn press(key: &str) -> Keystroke {
-        Keystroke { key: key.into(), key_char: None, modifiers: Modifiers::default() }
-    }
-
-    fn alt() -> Modifiers {
-        Modifiers { alt: true, ..Modifiers::default() }
-    }
-
-    #[test]
-    fn alone_alt_opens_on_release() {
-        let mut tap = AltTap::default();
-        assert!(!tap.modifiers(alt()));
-        assert!(tap.modifiers(Modifiers::default()));
-        assert!(!tap.modifiers(Modifiers::default()), "ein zweites Loslassen löst nichts aus");
-    }
-
-    #[test]
-    fn a_key_between_alt_down_and_up_cancels_the_tap() {
-        // Alt+N: die Taste erreicht nur den Interceptor, nicht die Listener der Elemente.
-        let mut tap = AltTap::default();
-        tap.modifiers(alt());
-        tap.key(&press("n"));
-        assert!(!tap.modifiers(Modifiers::default()));
-    }
-
-    #[test]
-    fn the_modifier_keystroke_of_alt_itself_does_not_cancel() {
-        let mut tap = AltTap::default();
-        tap.modifiers(alt());
-        tap.key(&press("alt"));
-        assert!(tap.modifiers(Modifiers::default()));
-    }
-
-    #[test]
-    fn alt_with_another_modifier_never_taps() {
-        let mut tap = AltTap::default();
-        tap.modifiers(Modifiers { alt: true, shift: true, ..Modifiers::default() });
-        assert!(!tap.modifiers(Modifiers::default()));
-    }
-
     #[test]
     fn a_submenu_without_entries_is_off() {
         assert!(!is_enabled(&Entry::Sub { label: "s".into(), entries: Vec::new() }));
@@ -523,5 +470,15 @@ mod tests {
         let narrow = vec![item(true)];
         let wide = vec![Entry::Choice { label: "eine sehr lange Gruppe".into(), dot: None, checked: false, action: None }];
         assert!(entries_width(&wide) > entries_width(&narrow));
+    }
+
+    /// Das Popup springt beim Reiterwechsel nicht: eine Breite für alle Menüs, mindestens die Reiterzeile.
+    #[test]
+    fn the_popup_fits_the_tab_row_and_every_menu() {
+        let menus = menus_for(&MenuContext::live());
+        let width = popup_width(&menus);
+        let tabs: f32 = menus.iter().map(|m| title_width(&m.name)).sum();
+        assert!(width >= tabs);
+        assert!(menus.iter().all(|m| entries_width(&m.entries) <= width));
     }
 }

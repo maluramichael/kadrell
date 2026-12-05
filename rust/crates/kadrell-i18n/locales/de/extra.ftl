@@ -27,6 +27,8 @@ x-kachel-zoomen-1673 = Kachel zoomen
 
 x-kein-ordner-gefunden-o-waehlt-im-eb27 = Kein Ordner gefunden. ⌘O wählt im { $arg1 }.
 
+x-menue-f10-3a7e = Menü (F10)
+
 x-mi-1aa0 = Mi.
 
 x-minimieren-092c = Minimieren

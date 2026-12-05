@@ -27,6 +27,8 @@ x-kachel-zoomen-1673 = Zoom tile
 
 x-kein-ordner-gefunden-o-waehlt-im-eb27 = No folder found. ⌘O picks one in { $arg1 }.
 
+x-menue-f10-3a7e = Menu (F10)
+
 x-mi-1aa0 = Wed
 
 x-minimieren-092c = Minimize

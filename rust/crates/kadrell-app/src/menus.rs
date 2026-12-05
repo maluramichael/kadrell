@@ -22,7 +22,7 @@ use crate::ui::layout::LayoutMode;
 use crate::ui::text_input::{Copy, Cut, Paste};
 use crate::ui::tile_context::{FindInTerminal, FindNext, FindPrevious};
 
-actions!(kadrell, [NewSession, NewSessionHere, NewTerminal, CloseSession, StopSession, ResumeSession, RenameSession, RenameGroup, ZoomTile, NextSession, PrevSession, NextLayout, MoreColumns, FewerColumns, ToggleTheme, Minimize, Zoom, Quit, OpenPalette, FindAll, OpenSettings, OpenStats, QuickStart, SearchHistory, CloseWindow, NewWindow, NewGroup, ShowContextMenu, NewRemote]);
+actions!(kadrell, [NewSession, NewSessionHere, NewTerminal, CloseSession, StopSession, ResumeSession, RenameSession, RenameGroup, ZoomTile, NextSession, PrevSession, NextLayout, MoreColumns, FewerColumns, ToggleTheme, Minimize, Zoom, Quit, OpenPalette, FindAll, OpenSettings, OpenStats, QuickStart, SearchHistory, CloseWindow, NewWindow, NewGroup, ShowContextMenu, NewRemote, ToggleMenu]);
 
 // Aktionen der App-Hülle: Neustart, Kommandozeile, Wegwerf-Instanz, Ausblenden, Auswahl, Auto-Modus, Session-Menü.
 actions!(kadrell_shell, [RestartApp, InstallCli, TemporaryInstance, HideApp, SelectGroups, SelectEverything, IsolateSession, RemoveFromView, NewSessionBeside, CopyPath, ShowInFolder]);
@@ -285,6 +285,10 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("f2", RenameSession, None),
         KeyBinding::new("shift-f10", ShowContextMenu, None),
     ]);
+    // Windows: F10 öffnet das Zahnrad-Menü (wie die Menüleiste unter Windows), der Mac hat das System-Menü.
+    if cfg!(target_os = "windows") {
+        cx.bind_keys([KeyBinding::new("f10", ToggleMenu, None)]);
+    }
     // ⌥⌘N der Mac-App: neue Gruppe.
     cx.bind_keys([KeyBinding::new(key("cmd-alt-n"), NewGroup, None)]);
     cx.bind_keys([KeyBinding::new(key("cmd-p"), OpenPalette, None), KeyBinding::new(key("cmd-shift-f"), FindAll, None)]);
@@ -328,6 +332,7 @@ pub fn attach_actions(root: Div, cx: &mut Context<Shell>) -> Div {
     let root = attach_session_actions(attach_shell_actions(root, cx), cx);
     root.on_action(cx.listener(|this, _: &NewSession, window, cx| this.new_session_action(window, cx)))
         .on_action(cx.listener(|this, _: &OpenPalette, window, cx| this.open_palette("", window, cx)))
+        .on_action(cx.listener(|this, _: &ToggleMenu, window, cx| this.menubar.update(cx, |m, cx| m.toggle(window, cx))))
         .on_action(cx.listener(|this, _: &NewRemote, window, cx| this.open_palette("@", window, cx)))
         .on_action(cx.listener(|this, _: &FindAll, window, cx| this.open_palette("/", window, cx)))
         .on_action(cx.listener(|this, _: &SearchHistory, window, cx| this.open_palette("#", window, cx)))

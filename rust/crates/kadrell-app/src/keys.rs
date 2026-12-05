@@ -123,6 +123,7 @@ pub const FIXED: &[(&str, &str)] = &[
     ("menus: Suche", "cmd-p"),
     ("menus: In allen Terminals suchen", "cmd-shift-f"),
     ("menus: Einstellungen", "cmd-,"),
+    ("menus: Zahnrad-Menü (nur Windows)", "f10"),
     ("menus: Beenden", "cmd-q"),
     ("menus: Fenster schließen", "cmd-shift-w"),
     ("menus: Neues Fenster", "cmd-shift-t"),

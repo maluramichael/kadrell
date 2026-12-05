@@ -1,18 +1,18 @@
-//! Obere Leiste (Tasten links, Nutzung und Status rechts) und unter Windows die eigene Titelzeile darüber
-//! (Menüs links, Titel in der Mitte, Fensterknöpfe rechts). Auf macOS liefert das System die Titelleiste.
+//! Obere Leiste (Tasten links, Nutzung, Status und unter Windows das Zahnrad-Menü rechts) und unter Windows die eigene
+//! Titelzeile darüber (Titel in der Mitte, Fensterknöpfe rechts). Auf macOS liefert das System die Titelleiste.
 //! Die Tasten der linken Seite folgen `StatusBarView.drawLeft`: Layout (mit Menü), Spalten, Teilrichtung, AUTO, SYNC,
 //! GRP/FLACH, SORT und ZOOM.
 
 use gpui::{
     AnyElement, App, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, Window,
-    WindowControlArea, div, px,
+    WindowControlArea, div, prelude::FluentBuilder, px,
 };
 
 use super::bar_keys::{self, Flash, Press, Region};
 use super::chrome::{h_seam, window_controls};
 use super::icons;
 use super::layout::LayoutMode;
-use super::menubar::{MenuBar, TITLE_HEIGHT};
+use super::menubar::{GEAR_WIDTH, MenuBar, TITLE_HEIGHT};
 use super::pill::{Pill, PillKind};
 use super::theme;
 use super::usage_bar::{self, BarCtl};
@@ -275,7 +275,8 @@ fn left_width(ctl: &LayoutCtl, k: f32) -> f32 {
 /// bleibt die Seite leer.
 fn right_side(clock: &str, ctl: &LayoutCtl, cx: &App) -> AnyElement {
     let Some(usage) = &ctl.usage else { return div().into_any_element() };
-    let b = BarCtl { left: left_width(ctl, crate::appearance::current(cx).scale),ext: ctl.ext.clone(), ..usage.clone() };
+    let k = crate::appearance::current(cx).scale;
+    let b = BarCtl { left: left_width(ctl, k) + gear_width(k), ext: ctl.ext.clone(), ..usage.clone() };
     usage_bar::right_side(clock, &b, &theme(cx)).into_any_element()
 }
 
@@ -293,8 +294,13 @@ fn title_area(cx: &App) -> impl IntoElement + use<> {
         .child("Kadrell")
 }
 
+/// Platz des Zahnrads ganz rechts in der Leiste samt Rand, nur unter Windows (der Mac hat das System-Menü).
+fn gear_width(k: f32) -> f32 {
+    if cfg!(target_os = "windows") { (GEAR_WIDTH + LEFT_INSET) * k } else { 0. }
+}
+
 /// Windows: eigene Titelzeile im Kadrell-Stil, getrennt von der Leiste darunter. Sonst `None`.
-pub fn titlebar(menubar: &Entity<MenuBar>, window: &Window, cx: &App) -> Option<impl IntoElement + use<>> {
+pub fn titlebar(window: &Window, cx: &App) -> Option<impl IntoElement + use<>> {
     if !cfg!(target_os = "windows") {
         return None;
     }
@@ -304,7 +310,6 @@ pub fn titlebar(menubar: &Entity<MenuBar>, window: &Window, cx: &App) -> Option<
         .items_center()
         .h(px(TITLE_HEIGHT - 2.))
         .w_full()
-        .child(menubar.clone())
         .child(title_area(cx))
         .child(window_controls(window, cx));
     Some(div().flex().flex_col().flex_none().bg(t.bg).child(row).child(h_seam(&t)))
@@ -316,8 +321,9 @@ fn row_height(scale: f32) -> f32 {
 }
 
 /// Die Leiste mit Layout-Tasten, Nutzung und Status, erste Zeile unter der Titelleiste. Eine einzige Fläche für
-/// Bildschirmleser (Rolle Werkzeugleiste, „Statusleiste“), die Tasten darin sind Knöpfe.
-pub fn bar(clock: &str, ctl: &LayoutCtl, cx: &App) -> impl IntoElement + use<> {
+/// Bildschirmleser (Rolle Werkzeugleiste, „Statusleiste“), die Tasten darin sind Knöpfe. Ganz rechts das Zahnrad-Menü
+/// (`menu`, auf dem Mac leer).
+pub fn bar(clock: &str, ctl: &LayoutCtl, menu: &Entity<MenuBar>, cx: &App) -> impl IntoElement + use<> {
     let t = theme(cx);
     let k = crate::appearance::current(cx).scale;
     let row = div()
@@ -331,7 +337,9 @@ pub fn bar(clock: &str, ctl: &LayoutCtl, cx: &App) -> impl IntoElement + use<> {
         .pl(px(LEFT_INSET * k))
         .child(left_pills(ctl, &t, k))
         .child(div().flex_1().min_w(px(24.)))
-        .child(right_side(clock, ctl, cx));
+        .child(right_side(clock, ctl, cx))
+        .child(menu.clone())
+        .when(cfg!(target_os = "windows"), |row| row.pr(px(LEFT_INSET * k)));
     div().flex().flex_col().flex_none().bg(t.panel).child(row).child(h_seam(&t))
 }
 

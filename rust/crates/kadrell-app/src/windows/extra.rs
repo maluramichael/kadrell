@@ -349,7 +349,7 @@ impl Render for ExtraWindow {
         let (vw, vh) = (window.viewport_size().width.as_f32(), window.viewport_size().height.as_f32() - chrome_h);
         let tree_w = self.sides.tree_width(vw);
         let tree = self.tree(tree_w, cx);
-        let titlebar = crate::ui::bar::titlebar(&self.modes.menubar, window, cx);
+        let titlebar = crate::ui::bar::titlebar(window, cx);
         let sync = self.modes.sync;
         let sh = self.shell.read(cx);
         let groups: &[Group] = &sh.groups;
@@ -399,6 +399,7 @@ impl Render for ExtraWindow {
             .on_action(cx.listener(|_, _: &CloseWindow, window, _| window.remove_window()))
             .on_action(cx.listener(|this, _: &crate::menus::NextLayout, _, cx| this.cycle_layout(cx)))
             .on_action(cx.listener(|this, _: &crate::menus::ZoomTile, _, cx| this.toggle_zoom(cx)))
+            .on_action(cx.listener(|this, _: &crate::menus::ToggleMenu, window, cx| this.modes.menubar.update(cx, |m, cx| m.toggle(window, cx))))
             .on_action(cx.listener(|this, _: &crate::menus::NextSession, window, cx| this.step_focus(1, window, cx)))
             .on_action(cx.listener(|this, _: &crate::menus::PrevSession, window, cx| this.step_focus(-1, window, cx)))
             .on_action(cx.listener(|this, _: &crate::menus::MoreColumns, _, cx| this.step_columns(1, cx)))
@@ -434,7 +435,7 @@ impl Render for ExtraWindow {
             .font_family(crate::theme::FONT)
             .text_size(px(12.))
             .line_height(gpui::relative(crate::ui::overlay::LINE_HEIGHT));
-        crate::ui::menubar::attach_hooks(frame, &self.modes.menubar).children(titlebar).child(bar).child(inner).children(layers).children(menu)
+        frame.children(titlebar).child(bar).child(inner).children(layers).children(menu)
     }
 }
 

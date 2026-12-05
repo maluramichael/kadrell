@@ -272,11 +272,6 @@ impl Shell {
         }
     }
 
-    /// Alt allein und Tastenfolge für die gezeichnete Menüleiste (Windows).
-    fn menubar_hooks(&self, root: gpui::Div, _cx: &mut Context<Self>) -> gpui::Div {
-        ui::menubar::attach_hooks(root, &self.menubar)
-    }
-
     fn start_clock(&self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
@@ -561,12 +556,12 @@ impl Render for Shell {
             .text_size(px(12.))
             .line_height(gpui::relative(ui::overlay::LINE_HEIGHT))
             .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)));
-        let root = self.menubar_hooks(misc::attach_actions(ui::ext::attach_actions(menus::attach_actions(root, cx), cx), cx), cx);
+        let root = misc::attach_actions(ui::ext::attach_actions(menus::attach_actions(root, cx), cx), cx);
         let right = self.ext_right_panel(window, cx);
         let footer = self.ext_footer(window, cx);
         root
-            .children(ui::bar::titlebar(&self.menubar, window, cx))
-            .child(ui::bar::bar(&self.clock, &ctl, cx))
+            .children(ui::bar::titlebar(window, cx))
+            .child(ui::bar::bar(&self.clock, &ctl, &self.menubar, cx))
             .child(self.split_row(sidebar, workspace, right, window, cx))
             .children(footer)
             .children(self.overlay_layers(0))

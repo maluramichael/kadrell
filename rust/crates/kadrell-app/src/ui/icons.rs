@@ -234,6 +234,17 @@ fn layout_strokes(mode: LayoutMode, i: Area) -> Vec<Stroke> {
     }
 }
 
+/// Zahnrad, 14 x 14 mal UI-Größe: Ring, Nabe und acht Zähne (Windows-Menü in der Leiste, `ui::menubar`).
+pub fn gear_scaled(color: Hsla, scale: f32) -> impl IntoElement {
+    let (c, k) = (7. * scale, scale);
+    let mut strokes = vec![ellipse(c - 4. * k, c - 4. * k, 8. * k, 8. * k), ellipse(c - 1.6 * k, c - 1.6 * k, 3.2 * k, 3.2 * k)];
+    strokes.extend((0..8).map(|i| {
+        let a = (i as f32 * 45.).to_radians();
+        open(&[(c + 4. * k * a.cos(), c + 4. * k * a.sin()), (c + 6.2 * k * a.cos(), c + 6.2 * k * a.sin())])
+    }));
+    icon(14. * scale, strokes, color, 1.4 * scale)
+}
+
 /// Layout-Symbol der Leiste, 10 x 10, Strich 1,2 (`Icons.layout`): zeigt das aktuelle Layout. Die Fläche liegt
 /// zwei Punkte vom Rand der Zeichenfläche.
 pub fn layout(mode: LayoutMode, color: Hsla) -> impl IntoElement {

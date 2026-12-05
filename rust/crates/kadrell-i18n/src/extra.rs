@@ -18,6 +18,7 @@ pub static KEYS: &[(&str, &str)] = &[
     ("Import: tools/tmux-dump.py dump (siehe README)", "x-import-tmux-dump-readme-5c1e"),
     ("Kachel zoomen", "x-kachel-zoomen-1673"),
     ("Kein Ordner gefunden. ⌘O wählt im %@.", "x-kein-ordner-gefunden-o-waehlt-im-eb27"),
+    ("Menü (F10)", "x-menue-f10-3a7e"),
     ("Mi.", "x-mi-1aa0"),
     ("Minimieren", "x-minimieren-092c"),
     ("Mo.", "x-mo-bd26"),
