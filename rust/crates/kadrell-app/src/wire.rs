@@ -107,9 +107,7 @@ impl Shell {
         self.refresh_auto();
         if !self.keyboard_taken(window, cx) {
             let focus = self.selected.and_then(|(g, s)| self.groups[g].sessions[s].pane.as_ref().map(|p| p.read(cx).focus.clone()));
-            if let Some(focus) = focus {
-                focus.focus(window, cx);
-            }
+            focus.unwrap_or_else(|| self.idle_focus.clone()).focus(window, cx);
         }
         self.refresh_tray(window, cx);
         self.run_pending_overlay(window, cx);

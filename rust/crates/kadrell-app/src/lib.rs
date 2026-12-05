@@ -559,7 +559,10 @@ impl Render for Shell {
         let root = misc::attach_actions(ui::ext::attach_actions(menus::attach_actions(root, cx), cx), cx);
         let right = self.ext_right_panel(window, cx);
         let footer = self.ext_footer(window, cx);
-        root
+        // Ruhelage der Tastatur (Baum, Vorschau, keine Kachel): ohne gezeichneten Fokus schickt GPUI Tasten nur an den
+        // äußersten Knoten, nicht an dieses div mit den Kürzeln. Nullgroß, damit kein Klick dem Terminal den Fokus nimmt.
+        let anchor = div().absolute().size_0().track_focus(&self.idle_focus);
+        root.child(anchor)
             .children(ui::bar::titlebar(window, cx))
             .child(ui::bar::bar(&self.clock, &ctl, &self.menubar, cx))
             .child(self.split_row(sidebar, workspace, right, window, cx))
