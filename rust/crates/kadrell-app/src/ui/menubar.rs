@@ -8,7 +8,7 @@
 
 use gpui::{
     Anchor, Context, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point, prelude::FluentBuilder, px,
+    ScrollHandle, StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point, prelude::FluentBuilder, px,
 };
 use kadrell_i18n::trd;
 
@@ -46,6 +46,9 @@ pub struct MenuBar {
     sub_active: Option<usize>,
     focus: FocusHandle,
     restore: Option<FocusHandle>,
+    /// Scrollstand der Einträge, wenn ein Menü höher ist als das Fenster.
+    scroll: ScrollHandle,
+    sub_scroll: ScrollHandle,
 }
 
 impl Focusable for MenuBar {
@@ -107,7 +110,7 @@ fn next_enabled(entries: &[Entry], from: Option<usize>, dir: isize) -> Option<us
 impl MenuBar {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let ctx = MenuContext::live();
-        MenuBar { menus: menus_for(&ctx), ctx, open: None, active: None, sub: None, sub_active: None, focus: cx.focus_handle(), restore: None }
+        MenuBar { menus: menus_for(&ctx), ctx, open: None, active: None, sub: None, sub_active: None, focus: cx.focus_handle(), restore: None, scroll: ScrollHandle::new(), sub_scroll: ScrollHandle::new() }
     }
 
     /// Ist das Menü offen? Dann gehört ihm die Tastatur (`Shell::sync` holt den Fokus nicht an die Kachel zurück).
@@ -147,6 +150,7 @@ impl MenuBar {
         self.open = Some(i);
         self.active = None;
         self.close_sub();
+        self.scroll.set_offset(point(px(0.), px(0.)));
         self.focus.focus(window, cx);
         cx.notify();
     }
@@ -164,6 +168,7 @@ impl MenuBar {
     fn close_sub(&mut self) {
         self.sub = None;
         self.sub_active = None;
+        self.sub_scroll.set_offset(point(px(0.), px(0.)));
     }
 
     /// Einträge des gewählten Reiters bzw. seines aufgeklappten Untermenüs.
@@ -217,8 +222,14 @@ impl MenuBar {
     fn step_item(&mut self, dir: isize, cx: &mut Context<Self>) {
         if self.sub.is_some() {
             self.sub_active = next_enabled(self.entries(Level::Sub), self.sub_active, dir);
+            if let Some(j) = self.sub_active {
+                self.sub_scroll.scroll_to_item(j);
+            }
         } else {
             self.active = next_enabled(self.entries(Level::Top), self.active, dir);
+            if let Some(j) = self.active {
+                self.scroll.scroll_to_item(j);
+            }
         }
         cx.notify();
     }
@@ -356,8 +367,10 @@ impl MenuBar {
     }
 
     /// Rahmen eines Panels; `head` steht über den Einträgen (die Reiterzeile).
-    fn panel(&self, level: Level, entries: &[Entry], width: f32, head: Option<gpui::AnyElement>, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+    /// `max_rows`: höchstens so hoch wird die Liste, darüber scrollt sie.
+    fn panel(&self, level: Level, entries: &[Entry], width: f32, head: Option<gpui::AnyElement>, max_rows: f32, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let t = theme(cx);
+        let (list_id, handle) = if level == Level::Top { ("menu-rows", &self.scroll) } else { ("menu-sub-rows", &self.sub_scroll) };
         let rows: Vec<_> = entries.iter().enumerate().map(|(j, e)| self.row(level, j, e, cx)).collect();
         div()
             .id(if level == Level::Top { "menu-panel" } else { "menu-sub-panel" })
@@ -370,7 +383,17 @@ impl MenuBar {
             .border_color(t.line)
             .shadow_lg()
             .children(head)
-            .child(div().flex().flex_col().py(px(PANEL_PAD)).children(rows))
+            .child(
+                div()
+                    .id(list_id)
+                    .flex()
+                    .flex_col()
+                    .py(px(PANEL_PAD))
+                    .max_h(px(max_rows.max(ROW_HEIGHT)))
+                    .overflow_y_scroll()
+                    .track_scroll(handle)
+                    .children(rows),
+            )
     }
 
     fn tabs(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -380,12 +403,13 @@ impl MenuBar {
     }
 
     /// Das aufgeklappte Untermenü links neben seiner Zeile. Ursprung ist die rechte obere Ecke des Popups.
-    fn flyout(&self, width: f32, menu: &MenuDef, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    fn flyout(&self, width: f32, menu: &MenuDef, room: f32, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let j = self.sub?;
         let Some(Entry::Sub { entries, .. }) = menu.entries.get(j) else { return None };
-        // Oberkante: Rand und Reiterzeile samt Linie, dann die Zeile; das Untermenü steht mit seinem Rand eine Zeile höher.
-        let y = 1. + ROW_HEIGHT + 1. + row_offset(&menu.entries, j);
-        let panel = self.panel(Level::Sub, entries, entries_width(entries), None, cx);
+        // Oberkante: Rand und Reiterzeile samt Linie, dann die Zeile (abzüglich Scrollstand); das Untermenü steht mit
+        // seinem Rand eine Zeile höher.
+        let y = 1. + ROW_HEIGHT + 1. + row_offset(&menu.entries, j) + f32::from(self.scroll.offset().y);
+        let panel = self.panel(Level::Sub, entries, entries_width(entries), None, room - y - 2. - 2. * PANEL_PAD, cx);
         Some(deferred(anchored().anchor(Anchor::TopRight).offset(point(px(2. - width), px(y))).child(panel)).with_priority(3))
     }
 
@@ -394,11 +418,13 @@ impl MenuBar {
         let width = popup_width(&self.menus);
         let menu = &self.menus[i];
         let head = self.tabs(cx);
-        let panel = self.panel(Level::Top, &menu.entries, width, Some(head), cx);
         let view = window.viewport_size();
         // Unterkante der Leiste: das Zahnrad (20 hoch) steht mittig in der Zeile, darunter die Fuge von 2 px.
         let k = crate::appearance::current(cx).scale;
         let below = (crate::appearance::metrics::bar_height(k) - 2. - 20. * k) / 2. + 2.;
+        // Platz unter dem Popup-Rand bis zum Fensterrand: Titelzeile und Leiste darüber, 8 px Luft unten.
+        let room = f32::from(view.height) - TITLE_HEIGHT - crate::appearance::metrics::bar_height(k) - 8.;
+        let panel = self.panel(Level::Top, &menu.entries, width, Some(head), room - (1. + ROW_HEIGHT + 1.) - 1. - 2. * PANEL_PAD, cx);
         let blocker = div().w(view.width).h(view.height).on_any_mouse_down(cx.listener(|this, _, window, cx| this.close(window, cx)));
         // Null große Stelle an der rechten unteren Ecke des Zahnrads: dort hängen Popup und Untermenü.
         div()
@@ -407,7 +433,7 @@ impl MenuBar {
             .bottom(px(-below))
             .child(deferred(anchored().position(point(px(0.), px(0.))).child(blocker)).with_priority(1))
             .child(deferred(anchored().anchor(Anchor::TopRight).child(panel)).with_priority(2))
-            .children(self.flyout(width, menu, cx))
+            .children(self.flyout(width, menu, room, cx))
     }
 }
 
