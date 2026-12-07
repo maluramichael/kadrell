@@ -3,6 +3,7 @@
 <!-- links:start -->
 [![Support me on Ko-fi](https://malura.de/assets/badge/kofi.svg)](https://malura.de/go/kofi?ref=kadrell)
 [![Check out my page](https://malura.de/assets/badge/malura.svg)](https://malura.de/go/site?ref=kadrell)
+[![Join the Discord](https://malura.de/assets/badge/discord.svg)](https://malura.de/go/discord?ref=kadrell)
 <!-- links:end -->
 
 **Every Claude Code session in one window, kept visible and usable.**
@@ -131,3 +132,5 @@ If Kadrell saves you time, you can support the work over Ko-fi:
 ---
 
 Kadrell is an independent project with no affiliation to Anthropic. Claude is a trademark of Anthropic, PBC.
+
+Bugs, questions, ideas: come to the [Discord](https://malura.de/go/discord?ref=kadrell).
