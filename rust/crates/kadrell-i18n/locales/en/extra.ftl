@@ -105,3 +105,17 @@ x-vor-1-stunde-7c1b = 1 hour ago
 x-vor-1-woche-7c1c = 1 week ago
 
 x-vorgestern-7c1d = 2 days ago
+
+x-codex-c0d1 = Codex
+
+x-codex-nicht-installiert-c0d2 = Codex is not installed (codex in PATH or under ~/.local/bin)
+
+x-codex-beendet-entfernt-c0d3 = Codex will be stopped and the tile removed.
+
+x-codex-beendet-entfernt-resume-c0d4 = Codex will be stopped and the tile removed. The conversation is kept: codex resume { $arg1 }
+
+x-codex-beendet-bleibt-c0d5 = Codex will be stopped, the tile stays. A click resumes the conversation.
+
+x-codex-anbieten-c0d6 = Offer under “Start with” when installed
+
+x-codex-neu-gestartet-c0d7 = applies to newly started Codex processes

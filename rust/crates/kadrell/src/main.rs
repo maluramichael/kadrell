@@ -1,7 +1,7 @@
 //! Kadrell: Einstiegspunkt. Ein Binary für App und Kommandozeile:
 //!
 //! - `kadrell` (mit oder ohne `--profile <name>`): startet die App.
-//! - `kadrell hook claude`: Hook von Claude Code, meldet den Status an die laufende App.
+//! - `kadrell hook claude|codex`: Hook von Claude Code oder Codex, meldet den Status an die laufende App.
 //! - `kadrell ext-host <ordner>`: Host-Prozess der Lua-Extensions (läuft in `kadrell-ext`).
 //! - `kadrell <befehl>`: Steuerkanal der laufenden App (`ls`, `new`, `send`, `capture`, ...), startet sie bei Bedarf.
 
@@ -16,10 +16,11 @@ fn profile_name(args: &[String]) -> Option<String> {
     Profile::name_from_args(args, std::env::var(kadrell_core::profile::PROFILE_ENV).ok().as_deref())
 }
 
-/// Hook-Abbildung: Hook-JSON von Claude Code auf die Argumente von `kadrell status`.
-fn hook_map(json: &[u8]) -> Option<Vec<String>> {
+/// Hook-Abbildung: Hook-JSON von Claude Code oder Codex (`agent`) auf die Argumente von `kadrell status`.
+fn hook_map(agent: Option<&str>, json: &[u8]) -> Option<Vec<String>> {
     let env: HashMap<String, String> = std::env::vars().collect();
-    kadrell_claude::hook::status_argv(json, &env, &kadrell_claude::paths::home_dir())
+    let map = if agent == Some("codex") { kadrell_claude::codex::status_argv } else { kadrell_claude::hook::status_argv };
+    map(json, &env, &kadrell_claude::paths::home_dir())
 }
 
 /// Die App braucht kein Konsolenfenster: unter Windows vom Terminal lösen, sofern nicht zum Debuggen gewünscht.
@@ -57,7 +58,7 @@ fn main() -> std::process::ExitCode {
     }
     let profile = profile_name(&args);
     let code = match args.first().map(String::as_str) {
-        Some(first) if runs_cli(first) => kadrell_control::client::main_cli(&args, profile, &hook_map),
+        Some(first) if runs_cli(first) => kadrell_control::client::main_cli(&args, profile, &|json| hook_map(args.get(1).map(String::as_str), json)),
         _ => {
             // Vor allen Threads: die Marker einer umgebenden Claude-Session erben die Kacheln sonst.
             kadrell_term::strip_inherited_env();

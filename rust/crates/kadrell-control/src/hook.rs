@@ -1,4 +1,4 @@
-//! `kadrell hook claude`: Claude Code ruft seine Hooks mit JSON auf stdin auf und vererbt ihnen die Umgebung der
+//! `kadrell hook claude|codex`: Claude Code (genauso Codex) ruft seine Hooks mit JSON auf stdin auf und vererbt ihnen die Umgebung der
 //! Kachel (`KADRELL_SOCKET`, `KADRELL_SESSION_KEY`, `CLAUDE_PID`). Hier der Transportweg: stdin lesen, das Ereignis
 //! auf `status …` abbilden und an den Kanal schicken. Die Abbildung selbst (`ClaudeHook.statusArgv`) liegt in
 //! `kadrell-claude`; das Binary reicht sie als Funktion herein.
@@ -34,11 +34,11 @@ impl HookEnv {
     }
 }
 
-/// `argv` ist die ganze Kommandozeile (`["hook", "claude"]`). Gibt den Exit-Code zurück: 1 nur bei falschen
+/// `argv` ist die ganze Kommandozeile (`["hook", "claude"]` oder `["hook", "codex"]`). Gibt den Exit-Code zurück: 1 nur bei falschen
 /// Argumenten, sonst immer 0.
 pub fn run_hook(argv: &[String], env: &HookEnv, stdin: &mut dyn Read, map: &dyn Fn(&[u8]) -> Option<Vec<String>>, err: &mut dyn Write) -> i32 {
-    if argv != ["hook", "claude"] {
-        let _ = writeln!(err, "kadrell: hook claude (liest das Hook-JSON von stdin)");
+    if argv != ["hook", "claude"] && argv != ["hook", "codex"] {
+        let _ = writeln!(err, "kadrell: hook claude|codex (liest das Hook-JSON von stdin)");
         return 1;
     }
     // Zuerst der Socket: außerhalb von Kadrell wird nicht einmal stdin gelesen.

@@ -9,8 +9,8 @@ use kadrell_claude::paths;
 use kadrell_claude::pi::{self, LocalModelRef};
 use kadrell_core::Session;
 
-/// Alles, was der Start einer Pi-Kachel braucht.
-pub struct PiStart<'a> {
+/// Alles, was der Start einer Kachel mit Pi oder Codex braucht.
+pub struct AgentStart<'a> {
     pub session: &'a Session,
     /// Umgebung ohne die Marker einer umgebenden Claude-Session (`LaunchEnv::base`).
     pub env: &'a BTreeMap<String, String>,
@@ -26,20 +26,20 @@ fn env_path(env: &BTreeMap<String, String>) -> Option<(String, String)> {
     env.iter().find(|(k, _)| k.eq_ignore_ascii_case("PATH")).map(|(k, v)| (k.clone(), v.clone()))
 }
 
-/// `pi` im PATH oder unter `~/.local/bin`. Unter Windows nur Dateien mit Endung (`.exe`, `.cmd`, `.bat`): npm legt neben
+/// `name` (`pi`, `codex`) im PATH oder unter `~/.local/bin`. Unter Windows nur Dateien mit Endung (`.exe`, `.cmd`, `.bat`): npm legt neben
 /// `pi.cmd` ein Shell-Skript `pi` ohne Endung ab, das `CreateProcess` nicht starten kann.
-pub fn locate(env: &BTreeMap<String, String>, home: &str, is_file: &dyn Fn(&str) -> bool) -> Option<String> {
+pub fn locate(name: &str, env: &BTreeMap<String, String>, home: &str, is_file: &dyn Fn(&str) -> bool) -> Option<String> {
     let mut lookup = env.clone();
     if let Some((_, path)) = env_path(env) {
         lookup.insert("PATH".into(), path);
     }
-    let found = pi::binary(&lookup, home, is_file)?;
+    let found = pi::binary(name, &lookup, home, is_file)?;
     if !cfg!(windows) || std::path::Path::new(&found).extension().is_some() {
         return Some(found);
     }
     let dirs: Vec<String> = lookup.get("PATH").map(|p| p.split(';').map(String::from).collect()).unwrap_or_default();
     let exts: Vec<String> = path_exts(&lookup).into_iter().chain([".exe".to_string(), ".cmd".to_string()]).collect();
-    dirs.iter().chain(std::iter::once(&paths::join(home, ".local/bin"))).filter(|d| !d.is_empty()).find_map(|d| exts.iter().map(|e| format!("{}{e}", paths::join(d, "pi"))).find(|c| is_file(c)))
+    dirs.iter().chain(std::iter::once(&paths::join(home, ".local/bin"))).filter(|d| !d.is_empty()).find_map(|d| exts.iter().map(|e| format!("{}{e}", paths::join(d, name))).find(|c| is_file(c)))
 }
 
 /// Läuft `binary` über `cmd.exe` (Windows, `.cmd`/`.bat`)? Dann deuten `& | < > ^ %` und `"` im Prompt die Kommandozeile um.
@@ -52,8 +52,8 @@ pub fn has_cmd_metachar(prompt: &str) -> bool {
     prompt.chars().any(|c| matches!(c, '&' | '|' | '<' | '>' | '^' | '%' | '"' | '\n' | '\r'))
 }
 
-/// PATH der Kachel mit dem Ordner von `pi` vorne; den Schlüssel `Path` oder `PATH` behält die Umgebung bei.
-fn with_pi_path(env: &mut BTreeMap<String, String>, binary: &str) {
+/// PATH der Kachel mit dem Ordner von `binary` vorne; den Schlüssel `Path` oder `PATH` behält die Umgebung bei.
+pub fn with_binary_path(env: &mut BTreeMap<String, String>, binary: &str) {
     let key = env_path(env).map_or_else(|| "PATH".to_string(), |(k, _)| k);
     let path = pi::path_for(binary, env.get(&key).map(String::as_str));
     env.insert(key, path);
@@ -61,23 +61,23 @@ fn with_pi_path(env: &mut BTreeMap<String, String>, binary: &str) {
 
 /// Startkommando mit gefundenem `binary`. Ein Prompt, den `cmd.exe` umdeuten würde, geht nicht mit (die Session startet
 /// dann ohne ihn, statt eine fremde Kommandozeile auszuführen).
-pub fn launch(start: &PiStart, binary: &str) -> LaunchSpec {
+pub fn launch(start: &AgentStart, binary: &str) -> LaunchSpec {
     let model: Option<LocalModelRef> = start.session.model.as_deref().and_then(LocalModelRef::parse);
     let prompt = start.prompt.filter(|p| !(runs_in_cmd(binary) && has_cmd_metachar(p)));
     let launch = pi::launch(start.session.pi_session_id(), model.as_ref(), start.base_url, prompt);
     let mut env = tile_env_of(start);
     env.extend(launch.env);
-    with_pi_path(&mut env, binary);
+    with_binary_path(&mut env, binary);
     LaunchSpec { program: binary.to_string(), args: launch.args, cwd: start.session.cwd.clone(), env }
 }
 
-fn tile_env_of(start: &PiStart) -> BTreeMap<String, String> {
+pub fn tile_env_of(start: &AgentStart) -> BTreeMap<String, String> {
     let cli = kadrell_claude::cli::ClaudeCli::new(String::new(), start.env.clone(), kadrell_claude::cli::StripMode::Broad);
     tile_env(&cli, &start.session.id, start.socket, start.exe)
 }
 
-/// Hinweis statt Pi: eine Shell, die erklärt, was fehlt.
-pub fn missing(start: &PiStart, shell: (String, Vec<String>), message: &str) -> LaunchSpec {
+/// Hinweis statt Pi oder Codex: eine Shell, die erklärt, was fehlt.
+pub fn missing(start: &AgentStart, shell: (String, Vec<String>), message: &str) -> LaunchSpec {
     let (program, args) = if cfg!(windows) {
         let quoted = message.replace('\'', "''");
         (shell.0, vec!["-NoLogo".into(), "-NoExit".into(), "-Command".into(), format!("Write-Host '{quoted}'")])
@@ -97,8 +97,8 @@ mod tests {
         s
     }
 
-    fn start<'a>(s: &'a Session, env: &'a BTreeMap<String, String>, prompt: Option<&'a str>) -> PiStart<'a> {
-        PiStart { session: s, env, home: "/h", socket: "/s/k.sock", exe: "/x/kadrell", base_url: Some("http://127.0.0.1:11434"), prompt }
+    fn start<'a>(s: &'a Session, env: &'a BTreeMap<String, String>, prompt: Option<&'a str>) -> AgentStart<'a> {
+        AgentStart { session: s, env, home: "/h", socket: "/s/k.sock", exe: "/x/kadrell", base_url: Some("http://127.0.0.1:11434"), prompt }
     }
 
     #[test]
@@ -153,10 +153,10 @@ mod tests {
         let bare = format!("{dir}/pi");
         let cmd = format!("{dir}/pi.cmd");
         let all = [bare.clone(), cmd.clone()];
-        let found = locate(&env, "/h", &|p| all.iter().any(|a| a == p));
+        let found = locate("pi", &env, "/h", &|p| all.iter().any(|a| a == p));
         assert_eq!(found, Some(if cfg!(windows) { cmd.clone() } else { bare.clone() }));
-        assert_eq!(locate(&env, "/h", &|_| false), None);
-        let only_bare = locate(&env, "/h", &|p| p == bare);
+        assert_eq!(locate("pi", &env, "/h", &|_| false), None);
+        let only_bare = locate("pi", &env, "/h", &|p| p == bare);
         assert_eq!(only_bare, if cfg!(windows) { None } else { Some(bare) });
     }
 

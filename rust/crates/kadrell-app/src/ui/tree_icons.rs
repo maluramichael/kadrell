@@ -4,6 +4,8 @@
 
 use gpui::{BorderStyle, Bounds, Hsla, IntoElement, Pixels, Styled, canvas, fill, point, px, quad, size};
 
+use kadrell_core::AgentKind;
+
 use super::groups::tool_icons;
 use super::tree_rules::{self, DotShape, RING_INSET, RING_WIDTH};
 
@@ -59,16 +61,21 @@ pub enum TypeIcon {
     Server,
     Computer,
     Pi,
+    Codex,
 }
 
-/// Reihenfolge wie `drawTypeIcon`: Remote vor Shell vor Pi, sonst kein Symbol.
-pub fn type_icon(remote: bool, shell: bool, pi: bool) -> Option<TypeIcon> {
+/// Reihenfolge wie `drawTypeIcon`: Remote vor Shell vor Pi und Codex, Claude hat kein Symbol.
+pub fn type_icon(remote: bool, shell: bool, agent: AgentKind) -> Option<TypeIcon> {
     if remote {
         Some(TypeIcon::Server)
     } else if shell {
         Some(TypeIcon::Computer)
     } else {
-        pi.then_some(TypeIcon::Pi)
+        match agent {
+            AgentKind::Pi => Some(TypeIcon::Pi),
+            AgentKind::Codex => Some(TypeIcon::Codex),
+            AgentKind::Claude => None,
+        }
     }
 }
 
@@ -78,6 +85,7 @@ pub fn type_icon_element(kind: TypeIcon, color: Hsla, size: f32) -> gpui::AnyEle
         TypeIcon::Server => tool_icons::server_at(size, color).into_any_element(),
         TypeIcon::Computer => tool_icons::computer_at(size, color).into_any_element(),
         TypeIcon::Pi => tool_icons::pi_at(size, color).into_any_element(),
+        TypeIcon::Codex => tool_icons::codex_at(size, color).into_any_element(),
     }
 }
 
@@ -88,9 +96,10 @@ mod tests {
     /// `drawTypeIcon`: Server vor Computer vor Pi.
     #[test]
     fn type_icon_order_is_remote_shell_pi() {
-        assert_eq!(type_icon(true, true, true), Some(TypeIcon::Server));
-        assert_eq!(type_icon(false, true, true), Some(TypeIcon::Computer));
-        assert_eq!(type_icon(false, false, true), Some(TypeIcon::Pi));
-        assert_eq!(type_icon(false, false, false), None);
+        assert_eq!(type_icon(true, true, AgentKind::Pi), Some(TypeIcon::Server));
+        assert_eq!(type_icon(false, true, AgentKind::Pi), Some(TypeIcon::Computer));
+        assert_eq!(type_icon(false, false, AgentKind::Pi), Some(TypeIcon::Pi));
+        assert_eq!(type_icon(false, false, AgentKind::Codex), Some(TypeIcon::Codex));
+        assert_eq!(type_icon(false, false, AgentKind::Claude), None);
     }
 }

@@ -325,7 +325,9 @@ fn hook_is_silent_outside_kadrell_and_without_a_listener() {
     let env = HookEnv { socket: Some(endpoint(&dir)), ..HookEnv::default() };
     assert_eq!(run_hook(&argv(&["hook", "claude"]), &env, &mut &b"{}"[..], &map, &mut err), 0);
     assert!(err.is_empty());
+    assert_eq!(run_hook(&argv(&["hook", "codex"]), &env, &mut &b"{}"[..], &map, &mut err), 0);
+    assert!(err.is_empty());
     // Falsche Argumente: Meldung und 1.
     assert_eq!(run_hook(&argv(&["hook", "gemini"]), &env, &mut NoRead, &map, &mut err), 1);
-    assert_eq!(String::from_utf8(err).unwrap(), "kadrell: hook claude (liest das Hook-JSON von stdin)\n");
+    assert_eq!(String::from_utf8(err).unwrap(), "kadrell: hook claude|codex (liest das Hook-JSON von stdin)\n");
 }

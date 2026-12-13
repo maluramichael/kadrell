@@ -336,6 +336,9 @@ impl Ctx<'_> {
         if n.pi && !self.h.pi_available() {
             return Err(ControlError::new("--pi braucht pi und ein Modell unter Einstellungen › Modelle für Funktionen › Pi-Sessions"));
         }
+        if n.codex && !self.h.codex_available() {
+            return Err(ControlError::new("--codex braucht codex im PATH oder unter ~/.local/bin"));
+        }
         let (group, cwd) = self.new_target(n)?;
         Ok(NewRequest {
             group: group.map(|g| g.id),
@@ -344,6 +347,7 @@ impl Ctx<'_> {
             prompt: n.prompt.clone(),
             resume: n.resume.clone(),
             pi: n.pi,
+            codex: n.codex,
             model: n.model.clone(),
             effort: n.effort.clone(),
             ..NewRequest::default()

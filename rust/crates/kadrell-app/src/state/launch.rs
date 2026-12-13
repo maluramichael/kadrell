@@ -110,8 +110,8 @@ pub fn spec_for(session: &Session, settings: &Settings, env: &LaunchEnv, prompt:
         let tile = tile_env(&env.base, &session.id, &env.socket, &env.exe);
         return Ok(LaunchSpec { program, args, cwd: session.cwd.clone(), env: tile });
     }
-    if session.is_remote() || session.is_pi() {
-        return Err("Remote- und Pi-Sessions sind in dieser Version noch nicht verdrahtet".into());
+    if session.is_remote() || session.is_pi() || session.is_codex() {
+        return Err("Remote-, Pi- und Codex-Sessions startet AppState::start_spec".into());
     }
     let Some(cli) = &env.claude else {
         return Err("claude nicht gefunden: installieren (curl -fsSL https://claude.ai/install.sh | bash) oder unter Einstellungen den Pfad angeben".into());

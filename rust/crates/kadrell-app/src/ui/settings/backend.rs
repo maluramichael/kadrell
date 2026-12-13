@@ -3,6 +3,7 @@
 //! `models::backend` (lokale Modelle). `MockBackend` mit festen Beispieldaten gilt nur in Tests.
 
 use super::model::Provider;
+use kadrell_claude::codex::CodexModel;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountInfo {
@@ -96,6 +97,10 @@ pub trait Backend {
     fn llama_detected(&self) -> Option<String> {
         None
     }
+    /// Modelle, die Codex anbietet (leer: Codex lief noch nie).
+    fn codex_models(&self) -> Vec<CodexModel> {
+        Vec::new()
+    }
     /// Pis eigenes Standardmodell (`provider/modell`) für die Auswahl „Standard von Pi“.
     fn pi_default(&self) -> Option<String> {
         None
@@ -150,6 +155,11 @@ impl Default for MockBackend {
 }
 
 impl Backend for MockBackend {
+    fn codex_models(&self) -> Vec<CodexModel> {
+        let model = |id: &str, efforts: &[&str]| CodexModel { id: id.into(), name: id.to_uppercase(), efforts: efforts.iter().map(|e| e.to_string()).collect() };
+        vec![model("gpt-a", &["low", "high"]), model("gpt-b", &["low"])]
+    }
+
     fn accounts(&self) -> Vec<AccountInfo> {
         self.accounts.clone()
     }

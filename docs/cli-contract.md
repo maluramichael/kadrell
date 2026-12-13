@@ -32,6 +32,10 @@ Dazu `ssh-hosts [--json]`, `layout grid|main|spiral|custom|scroll|stack`, `zoom 
 und `select -a`. Sie gelten in der Mac-App (Swift) und in der Rust-App (`rust/`, Mac und Windows). Die
 Windows-Terminal-App (`windows/`) meldet sie als unbekannt.
 
+Nur die Rust-App kennt Codex CLI: `new --codex [--model m] [--effort e]` (`--effort` dort auch `ultra`, nicht mit `--pi`,
+`--resume` oder `--host`) und `hook codex` (wie `hook claude`, für die Hooks von Codex). Swift-Mac-App und
+Windows-Terminal-App melden beides als unbekannt.
+
 `kill-server` (beendet die Instanz, alle Sessions enden, wie bei tmux) gibt es in der Windows-Terminal-App und in der
 Rust-App, auf Windows wie auf dem Mac. Die Swift-Mac-App kennt es nicht.
 
@@ -50,6 +54,11 @@ der Rust-App der gewählte Modus.
 Endpunktdatei mit Port und Token), `KADRELL` (Pfad des Binaries, für die Hook-Zeile). Jeder Claude-Prozess bekommt
 per `--settings` die Hooks SessionStart, UserPromptSubmit, PermissionRequest, Notification und Stop mit der Zeile
 `[ -n "$KADRELL_SOCKET" ] && exec "$KADRELL" hook claude || exit 0`.
+
+Codex-Kacheln (Rust-App) bekommen ihre Hooks per `-c hooks.<Ereignis>=…`: SessionStart, UserPromptSubmit,
+PermissionRequest, PostToolUse, Stop und Interrupt mit der Zeile `"$KADRELL" hook codex`, unter Windows
+`kadrell hook codex` (der Ordner von `kadrell.exe` steht dort vorn im PATH der Kachel). Codex merkt sich die einmalige
+Zustimmung am Wortlaut der Zeile: wird sie geändert, fragt es jeden Nutzer erneut.
 
 ## Steuerkanal
 

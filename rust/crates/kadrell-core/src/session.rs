@@ -11,16 +11,18 @@ use std::path::Path;
 #[serde(rename_all = "lowercase")]
 pub enum AgentKind {
     Claude,
+    Codex,
     Pi,
 }
 
 impl AgentKind {
-    pub const ALL: [AgentKind; 2] = [AgentKind::Claude, AgentKind::Pi];
+    pub const ALL: [AgentKind; 3] = [AgentKind::Claude, AgentKind::Codex, AgentKind::Pi];
 
     /// Eigenname, bewusst nicht übersetzt.
     pub fn display_name(self) -> &'static str {
         match self {
             AgentKind::Claude => "Claude",
+            AgentKind::Codex => "Codex",
             AgentKind::Pi => "Pi",
         }
     }
@@ -29,6 +31,7 @@ impl AgentKind {
     pub fn raw(self) -> &'static str {
         match self {
             AgentKind::Claude => "claude",
+            AgentKind::Codex => "codex",
             AgentKind::Pi => "pi",
         }
     }
@@ -69,7 +72,7 @@ impl SessionStatus {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
-    /// Modell und Effort nur dieser Claude-Session (`kadrell new --model --effort`), `None` = Einstellung der App.
+    /// Modell und Effort nur dieser Claude- oder Codex-Session (`kadrell new --model --effort`), `None` = Einstellung der App.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claude_effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -136,6 +139,8 @@ impl Session {
     pub const SHELL_PREFIX: &'static str = "shell-";
     /// Schlüssel-Präfix einer Pi-Session.
     pub const PI_PREFIX: &'static str = "pi-";
+    /// Schlüssel-Präfix einer Codex-Session.
+    pub const CODEX_PREFIX: &'static str = "codex-";
     /// Schlüssel-Präfix einer Remote-Session (macht nur den Schlüssel lesbar, erkannt wird sie am `host`).
     pub const REMOTE_PREFIX: &'static str = "ssh-";
 
@@ -170,7 +175,12 @@ impl Session {
         if !self.name.is_empty() {
             return self.name.clone();
         }
-        self.first_prompt.clone().unwrap_or_else(|| format!("{} · {}", base_name(&self.cwd), self.id.chars().take(4).collect::<String>()))
+        self.first_prompt.clone().unwrap_or_else(|| format!("{} · {}", base_name(&self.cwd), self.bare_id().chars().take(4).collect::<String>()))
+    }
+
+    /// Schlüssel ohne das Präfix von Pi und Codex: dahinter steht die UUID, die zwei frische Kacheln unterscheidet.
+    fn bare_id(&self) -> &str {
+        [Self::PI_PREFIX, Self::CODEX_PREFIX].iter().find_map(|p| self.id.strip_prefix(p)).unwrap_or(&self.id)
     }
 
     /// Terminal ohne Claude, erkennbar am Schlüssel.
@@ -196,6 +206,31 @@ impl Session {
         self.id.strip_prefix(Self::PI_PREFIX).unwrap_or(&self.id)
     }
 
+    /// Codex CLI statt `claude`, erkennbar am Schlüssel.
+    pub fn is_codex(&self) -> bool {
+        self.id.starts_with(Self::CODEX_PREFIX)
+    }
+
+    pub fn new_codex_id() -> String {
+        format!("{}{}", Self::CODEX_PREFIX, uuid::Uuid::new_v4())
+    }
+
+    /// Konversation in Codex, sobald dessen Hook sie gemeldet hat. Bis dahin steht in `session_id` der Schlüssel.
+    pub fn codex_thread(&self) -> Option<&str> {
+        (self.is_codex() && self.session_id != self.id).then_some(self.session_id.as_str())
+    }
+
+    /// Programm der Kachel; Terminals und Remote-Kacheln erkennt man an `is_shell` und `is_remote`.
+    pub fn agent(&self) -> AgentKind {
+        if self.is_pi() {
+            AgentKind::Pi
+        } else if self.is_codex() {
+            AgentKind::Codex
+        } else {
+            AgentKind::Claude
+        }
+    }
+
     /// Remote-Session, erkannt an `host`.
     pub fn is_remote(&self) -> bool {
         self.host.is_some()
@@ -203,7 +238,7 @@ impl Session {
 
     /// Nur Claude-Sessions haben ein Transcript unter `<configDir>/projects`.
     pub fn has_transcript(&self) -> bool {
-        !self.is_shell() && !self.is_remote() && !self.is_pi()
+        !self.is_shell() && !self.is_remote() && !self.is_pi() && !self.is_codex()
     }
 
     /// Zustand aus dem Rohwert.
@@ -463,6 +498,12 @@ mod tests {
         let pi = s(&Session::new_pi_id(), "/p", "");
         assert!(pi.is_pi() && !pi.has_transcript());
         assert_eq!(pi.pi_session_id().len(), 36);
+        let mut codex = s(&Session::new_codex_id(), "/p", "");
+        codex.session_id = codex.id.clone();
+        assert_eq!(s("codex-12345678", "/p/repo", "").title(), "repo · 1234");
+        assert!(codex.is_codex() && !codex.has_transcript() && codex.codex_thread().is_none());
+        codex.session_id = "t-1".into();
+        assert_eq!(codex.codex_thread(), Some("t-1"));
         assert!(s(&Session::new_shell_id(), "/p", "").is_shell());
         let mut r = s("ssh-1", "/p", "");
         r.host = Some("h".into());

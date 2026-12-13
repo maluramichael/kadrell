@@ -78,6 +78,7 @@ pub struct NewSession {
     pub host: Option<String>,
     pub tmux: Option<String>,
     pub pi: bool,
+    pub codex: bool,
     pub model: Option<String>,
     pub effort: Option<String>,
 }
@@ -121,6 +122,8 @@ pub enum Command {
 
 pub const STATES: [&str; 3] = ["working", "waiting", "idle"];
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+/// Codex kennt bei manchen Modellen eine Stufe mehr.
+const CODEX_EFFORTS: [&str; 6] = ["low", "medium", "high", "xhigh", "max", "ultra"];
 
 pub const USAGE: &str = "Kadrell fernsteuern (die App muss laufen, sonst wird sie gestartet).
 
@@ -132,13 +135,14 @@ Aus einer Session heraus nur Sessions der eigenen Gruppe, außer „Sessions dü
   kadrell ssh-hosts [--json]                           Hosts aus ~/.ssh/config und zuletzt verbundene
   kadrell new-group <ordner> [--name N] [--color #rrggbb]
                                                        Gruppe anlegen (als Favorit, bleibt auch leer stehen)
-  kadrell new [-t gruppe] [-c ordner] [--name N] [-d] [--pi] [--resume sessionId]
+  kadrell new [-t gruppe] [-c ordner] [--name N] [-d] [--pi|--codex] [--resume sessionId]
               [--model alias|id] [--effort low|medium|high|xhigh|max] [prompt …]
                                                        Session starten, optional mit erster Nachricht;
                                                        -d: im Hintergrund, Auswahl bleibt;
-                                                       --model/--effort: nur für diese Claude-Session statt der
+                                                       --model/--effort: nur für diese Session statt der
                                                        Einstellung (auch mit --resume, nicht mit --pi oder --host);
                                                        --pi: Pi mit dem lokalen Modell der Pi-Sessions;
+                                                       --codex: Codex CLI statt Claude (--effort auch ultra);
                                                        --resume: bestehende Konversation übernehmen
                                                        (Claude darf dort nicht mehr laufen, -c = ihr Ordner)
   kadrell new --host H [--tmux S] [-d] [--name N]      Remote-Kachel per ssh zu H (Host aus ~/.ssh/config),
@@ -158,7 +162,7 @@ Aus einer Session heraus nur Sessions der eigenen Gruppe, außer „Sessions dü
   kadrell capture [-t session] [--all]                 Bildschirm ausgeben (--all: mit Verlauf)
   kadrell status working|waiting|idle [-t session] [--session-id ID] [--title T] [--waiting-for TEXT]
                  [--message TEXT] [--first-prompt TEXT]   Zustand melden (nutzen die Hooks der CLIs)
-  kadrell hook claude                                  Claude-Code-Hook: liest das Hook-JSON von stdin, meldet status
+  kadrell hook claude|codex                            Hook der CLI: liest das Hook-JSON von stdin, meldet status
   kadrell kill-server                                  Kadrell beenden, alle Sessions enden (beim nächsten Start --resume)
 
 Die Session-Keys stehen in `kadrell ls`. Exit-Code 1 bei Fehlern, Meldung auf stderr.";
@@ -369,7 +373,7 @@ fn parse_status(rest: &[String]) -> Result<Command> {
 }
 
 fn parse_new(rest: &[String]) -> Result<Command> {
-    let a = Args::parse(rest, &["-t", "-c", "--name", "--resume", "--host", "--tmux", "--model", "--effort"], &["-d", "--pi"])?;
+    let a = Args::parse(rest, &["-t", "-c", "--name", "--resume", "--host", "--tmux", "--model", "--effort"], &["-d", "--pi", "--codex"])?;
     let prompt = a.positional.join(" ");
     check_new_combination(&a, !prompt.is_empty())?;
     Ok(Command::New(NewSession {
@@ -382,8 +386,9 @@ fn parse_new(rest: &[String]) -> Result<Command> {
         host: a.get("--host"),
         tmux: a.get("--tmux"),
         pi: a.has("--pi"),
+        codex: a.has("--codex"),
         model: model(a.get("--model"))?,
-        effort: effort(a.get("--effort"))?,
+        effort: effort(a.get("--effort"), if a.has("--codex") { &CODEX_EFFORTS } else { &EFFORTS })?,
     }))
 }
 
@@ -405,14 +410,18 @@ fn check_new_combination(a: &Args, has_prompt: bool) -> Result<()> {
     check_non_claude(a)
 }
 
-/// Pi und Remote-Kacheln starten kein eigenes `claude`: dort gelten weder `--resume` noch `--model` und `--effort`.
+/// Pi, Codex und Remote-Kacheln starten kein eigenes `claude`: dort gilt `--resume` nicht, `--model` und `--effort` nur
+/// bei Codex.
 fn check_non_claude(a: &Args) -> Result<()> {
     let host = a.get("--host").is_some();
     if a.has("--pi") && (a.get("--resume").is_some() || host) {
         return Err(ControlError::new("--pi nicht mit --resume oder --host kombinieren"));
     }
+    if a.has("--codex") && (a.has("--pi") || a.get("--resume").is_some() || host) {
+        return Err(ControlError::new("--codex nicht mit --pi, --resume oder --host kombinieren"));
+    }
     if (a.has("--pi") || host) && (a.get("--model").is_some() || a.get("--effort").is_some()) {
-        return Err(ControlError::new("--model und --effort gelten nur für Claude-Sessions, nicht mit --pi oder --host"));
+        return Err(ControlError::new("--model und --effort gelten nur für Claude- und Codex-Sessions, nicht mit --pi oder --host"));
     }
     Ok(())
 }
@@ -438,11 +447,11 @@ fn model(m: Option<String>) -> Result<Option<String>> {
     }
 }
 
-fn effort(e: Option<String>) -> Result<Option<String>> {
+fn effort(e: Option<String>, allowed: &[&str]) -> Result<Option<String>> {
     match e {
         None => Ok(None),
-        Some(e) if EFFORTS.contains(&e.as_str()) => Ok(Some(e)),
-        Some(_) => Err(ControlError::new(format!("--effort {}", EFFORTS.join("|")))),
+        Some(e) if allowed.contains(&e.as_str()) => Ok(Some(e)),
+        Some(_) => Err(ControlError::new(format!("--effort {}", allowed.join("|")))),
     }
 }
 
@@ -579,7 +588,22 @@ Die Session-Keys stehen in `kadrell ls`. Exit-Code 1 bei Fehlern, Meldung auf st
             assert!(parse(&argv(&v)).is_err(), "{bad:?}");
         }
         assert_eq!(err(&["new", "--effort", "huge"]), "--effort low|medium|high|xhigh|max");
-        assert_eq!(err(&["new", "--pi", "--model", "opus"]), "--model und --effort gelten nur für Claude-Sessions, nicht mit --pi oder --host");
+        assert_eq!(err(&["new", "--pi", "--model", "opus"]), "--model und --effort gelten nur für Claude- und Codex-Sessions, nicht mit --pi oder --host");
+    }
+
+    #[test]
+    fn new_codex() {
+        assert_eq!(ok(&["new", "--codex", "--model", "gpt-5.6-luna", "--effort", "ultra", "Idee"]), new(|n| {
+            n.codex = true;
+            n.model = some("gpt-5.6-luna");
+            n.effort = some("ultra");
+            n.prompt = some("Idee");
+        }));
+        for bad in [&["new", "--codex", "--pi"][..], &["new", "--codex", "--host", "vault"], &["new", "--codex", "--resume", UUID]] {
+            assert!(err(bad).contains("kombinieren"), "{bad:?}");
+        }
+        assert_eq!(err(&["new", "--codex", "--pi"]), "--codex nicht mit --pi, --resume oder --host kombinieren");
+        assert!(parse(&argv(&["new", "--effort", "ultra"])).is_err(), "ultra kennt nur Codex");
     }
 
     #[test]

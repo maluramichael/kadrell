@@ -13,6 +13,8 @@ pub fn kind_of(s: &Session) -> SessionKind {
         SessionKind::Shell
     } else if s.is_pi() {
         SessionKind::Pi
+    } else if s.is_codex() {
+        SessionKind::Codex
     } else {
         SessionKind::Claude
     }

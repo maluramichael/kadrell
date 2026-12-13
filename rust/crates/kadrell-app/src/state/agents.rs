@@ -1,4 +1,4 @@
-//! Pi-Sessions und Remote-Kacheln im Zustand: neue Sessions anlegen, das Startkommando bauen (`take_starts` ruft
+//! Pi-, Codex-Sessions und Remote-Kacheln im Zustand: neue Sessions anlegen, das Startkommando bauen (`take_starts` ruft
 //! [`AppState::start_spec`]) und alles, was vor dem Start im Hintergrund laufen muss (llama-server hochfahren, per ssh
 //! nach tmux fragen). Die Oberfläche startet beim Abgleich nach der Anfrage; was noch vorbereitet wird, bleibt vorgemerkt.
 
@@ -14,7 +14,8 @@ use serde_json::json;
 
 use super::attention::patch_setting;
 use super::{AppState, launch, now_ms};
-use crate::models::pi::{self as pi_launch, PiStart};
+use crate::models::codex as codex_launch;
+use crate::models::pi::{self as pi_launch, AgentStart};
 use crate::remote;
 
 /// Ergebnis einer Vorbereitung im Hintergrund.
@@ -48,7 +49,11 @@ impl AppState {
     }
 
     pub fn pi_binary(&self) -> Option<String> {
-        pi_launch::locate(&self.env.base.environment, &self.home(), &|p| std::path::Path::new(p).is_file())
+        self.agent_binary("pi")
+    }
+
+    fn agent_binary(&self, name: &str) -> Option<String> {
+        pi_launch::locate(name, &self.env.base.environment, &self.home(), &|p| std::path::Path::new(p).is_file())
     }
 
     /// Neue Pi-Session im Ordner `cwd`, mit dem Modell der Einstellung (Pis Standard ohne lokales Modell).
@@ -58,6 +63,36 @@ impl AppState {
         session.model = model.local().map(LocalModelRef::string);
         self.add_session(session, group, show, prompt);
         id
+    }
+
+    // MARK: Codex
+
+    pub fn codex_binary(&self) -> Option<String> {
+        self.agent_binary("codex")
+    }
+
+    /// Codex steht unter „Starten mit“ zur Wahl: installiert und in den Einstellungen nicht abgeschaltet.
+    pub fn codex_offered(&self) -> bool {
+        self.settings.codex_enabled() && self.codex_binary().is_some()
+    }
+
+    /// Neue Codex-Session im Ordner `cwd`. `model` und `effort` gelten nur für sie, `None` = Einstellungen.
+    pub fn new_codex_session(&mut self, cwd: &str, group: Option<&str>, show: bool, prompt: Option<String>, model: Option<String>, effort: Option<String>) -> String {
+        let id = Session::new_codex_id();
+        let mut session = Session::new(&id, cwd, now_ms(), &id, "");
+        session.claude_model = model;
+        session.claude_effort = effort;
+        self.add_session(session, group, show, prompt);
+        id
+    }
+
+    fn codex_spec(&self, session: &Session, prompt: Option<&str>) -> LaunchSpec {
+        let home = self.home();
+        let start = AgentStart { session, env: &self.env.base.environment, home: &home, socket: &self.env.socket, exe: &self.env.exe, base_url: None, prompt };
+        match self.codex_binary() {
+            Some(binary) => codex_launch::launch(&start, &self.settings, &binary, &|p| std::path::Path::new(p).is_file()),
+            None => pi_launch::missing(&start, launch::shell_command(), &trd!("Codex ist nicht installiert (codex im PATH oder unter ~/.local/bin)")),
+        }
     }
 
     // MARK: Remote
@@ -110,6 +145,9 @@ impl AppState {
         if session.is_pi() {
             return self.pi_start(&session, prompt);
         }
+        if session.is_codex() {
+            return Start::Ready(Ok(self.codex_spec(&session, prompt)));
+        }
         Start::Ready(launch::spec_for(&session, &self.settings, &self.env, prompt))
     }
 
@@ -145,7 +183,7 @@ impl AppState {
     fn pi_spec(&self, session: &Session, prompt: Option<&str>) -> LaunchSpec {
         let home = self.home();
         let base_url = session.model.as_deref().and_then(LocalModelRef::parse).and_then(|m| self.models.base_url_now(m.provider));
-        let start = PiStart { session, env: &self.env.base.environment, home: &home, socket: &self.env.socket, exe: &self.env.exe, base_url: base_url.as_deref(), prompt };
+        let start = AgentStart { session, env: &self.env.base.environment, home: &home, socket: &self.env.socket, exe: &self.env.exe, base_url: base_url.as_deref(), prompt };
         match self.pi_binary() {
             Some(binary) => {
                 kadrell_claude::pi::install_extension(kadrell_claude::pi::EXTENSION_SOURCE, &home);

@@ -450,7 +450,7 @@ fn session_face(session: &Session, row: &SessionRow, host: &str, n: usize, t: &T
     let session_row = a.rows().session_row;
     let bright = selected || focused || session.is_new;
     let title_color = if bright { t.fg } else { t.sub };
-    let kind = type_icon(session.is_remote, session.is_shell, session.is_pi);
+    let kind = type_icon(session.is_remote, session.is_shell, session.agent);
     let head_h = session_row - 2. * (inset_y + OUTLINE);
     let mut head = div()
         .flex()

@@ -7,6 +7,7 @@
 
 pub mod agent_pick;
 pub mod backend;
+pub mod codex;
 pub mod pi;
 
 use gpui::{App, Global};

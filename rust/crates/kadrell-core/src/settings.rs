@@ -379,6 +379,20 @@ impl Settings {
         claude_effort, set_claude_effort, "claude.effort", ""
     }
     bool_setting! {
+        /// Codex unter „Starten mit“ anbieten, wenn es installiert ist.
+        codex_enabled, set_codex_enabled, "codex.enabled", true
+    }
+    string_setting! {
+        /// Sandbox und Freigaben (`kadrell_claude::codex::MODES`), leer = Standard von Codex.
+        codex_mode, set_codex_mode, "codex.mode", ""
+    }
+    string_setting! {
+        codex_model, set_codex_model, "codex.model", ""
+    }
+    string_setting! {
+        codex_effort, set_codex_effort, "codex.effort", ""
+    }
+    bool_setting! {
         /// Claude im Fullscreen-Renderer starten (`CLAUDE_CODE_NO_FLICKER=1`).
         claude_fullscreen, set_claude_fullscreen, "claude.fullscreen", true
     }

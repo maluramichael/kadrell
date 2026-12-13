@@ -144,6 +144,16 @@ pub fn pi_at(size: f32, color: Hsla) -> impl IntoElement {
         .child("π")
 }
 
+/// Codex CLI statt Claude: Sechseck mit Eingabezeichen.
+fn codex_strokes() -> Vec<Stroke> {
+    let hexagon = closed(vec![(8., 1.5), (13.6, 4.75), (13.6, 11.25), (8., 14.5), (2.4, 11.25), (2.4, 4.75)]);
+    vec![hexagon, open(&[(6.6, 5.8), (9.2, 8.), (6.6, 10.2)])]
+}
+
+pub fn codex_at(size: f32, color: Hsla) -> impl IntoElement {
+    drawn(size, color, THIN, |l| scaled(codex_strokes(), l, 0.))
+}
+
 /// Ordner für die Taste neben dem Pfadfeld.
 pub fn folder(color: Hsla) -> impl IntoElement {
     let outline = closed(vec![(1.5, 4.), (6., 4.), (7.5, 5.5), (14.5, 5.5), (14.5, 12.5), (1.5, 12.5)]);

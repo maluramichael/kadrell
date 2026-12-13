@@ -55,6 +55,7 @@ pub struct MockHandler {
     pub hosts: SshHosts,
     pub blockers: HashMap<String, ResumeBlocker>,
     pub pi: bool,
+    pub codex: bool,
     pub home: PathBuf,
     /// Jeder Handgriff als Text, in der Reihenfolge des Aufrufs.
     pub calls: Vec<String>,
@@ -91,6 +92,7 @@ impl MockHandler {
             hosts: SshHosts::default(),
             blockers: HashMap::new(),
             pi: false,
+            codex: false,
             calls: Vec::new(),
             writes: Vec::new(),
             reported: Vec::new(),
@@ -156,6 +158,9 @@ impl ControlHandler for MockHandler {
     }
     fn pi_available(&self) -> bool {
         self.pi
+    }
+    fn codex_available(&self) -> bool {
+        self.codex
     }
     fn bracketed_paste(&self, key: &str) -> Option<bool> {
         self.paste.get(key).copied()

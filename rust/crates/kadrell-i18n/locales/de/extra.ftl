@@ -105,3 +105,17 @@ x-vor-1-stunde-7c1b = vor 1 Stunde
 x-vor-1-woche-7c1c = vor 1 Woche
 
 x-vorgestern-7c1d = vorgestern
+
+x-codex-c0d1 = Codex
+
+x-codex-nicht-installiert-c0d2 = Codex ist nicht installiert (codex im PATH oder unter ~/.local/bin)
+
+x-codex-beendet-entfernt-c0d3 = Codex wird beendet und die Kachel entfernt.
+
+x-codex-beendet-entfernt-resume-c0d4 = Codex wird beendet und die Kachel entfernt. Die Konversation bleibt erhalten: codex resume { $arg1 }
+
+x-codex-beendet-bleibt-c0d5 = Codex wird beendet, die Kachel bleibt. Ein Klick setzt die Konversation fort.
+
+x-codex-anbieten-c0d6 = Unter „Starten mit“ anbieten, wenn installiert
+
+x-codex-neu-gestartet-c0d7 = gilt für neu gestartete Codex-Prozesse

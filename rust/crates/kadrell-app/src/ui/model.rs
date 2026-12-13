@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use gpui::{Entity, Hsla};
 
 use kadrell_core::group::SidebarFlat;
-use kadrell_core::{Group as CoreGroup, Session as CoreSession, SessionStatus};
+use kadrell_core::{AgentKind, Group as CoreGroup, Session as CoreSession, SessionStatus};
 use kadrell_term::TerminalPane;
 
 use super::folders;
@@ -64,7 +64,7 @@ pub struct Session {
     /// Ein Kommando aus dem Bash-Tool läuft noch (`hasRunningShell`): fertig wird dann zur Shell-Farbe und atmet.
     pub shell_running: bool,
     pub is_remote: bool,
-    pub is_pi: bool,
+    pub agent: AgentKind,
     /// Letzte Antwort von Claude für die Nachrichtenzeile, nur mit der Einstellung „letzte Nachricht zeigen“.
     pub message: Option<String>,
     /// Ohne Gruppierung: Name und Farbe der Gruppe für das Präfix „projekt › “ vor dem Titel.
@@ -145,7 +145,7 @@ fn session_view(s: &CoreSession, state: &AppState, panes: &HashMap<String, Entit
         ended: matches!(state.run(&s.id), crate::state::Run::Ended | crate::state::Run::Stopped),
         shell_running: s.has_running_shell,
         is_remote: s.is_remote(),
-        is_pi: s.is_pi(),
+        agent: s.agent(),
         message: None,
         project: None,
         pane: panes.get(&s.id).cloned(),
@@ -259,7 +259,7 @@ pub fn test_session(key: &str) -> Session {
         ended: false,
         shell_running: false,
         is_remote: false,
-        is_pi: false,
+        agent: AgentKind::Claude,
         message: None,
         project: None,
         pane: None,

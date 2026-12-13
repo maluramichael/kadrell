@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use kadrell_claude::codex;
 use kadrell_core::Settings;
 use kadrell_core::hotkeys::{self, HotkeyAction};
 use kadrell_core::settings::{
@@ -155,6 +156,31 @@ fn claude(c: &Context) -> Block {
         ),
     ];
     block(de!("Claude"), de!("gilt für neu gestartete Claude-Prozesse"), rows)
+}
+
+/// Modell und Effort kommen aus der Liste, die Codex selbst pflegt. Ein gespeicherter Wert, der dort fehlt, bleibt wählbar.
+fn codex(c: &Context) -> Block {
+    let s = c.settings;
+    let models = c.backend.codex_models();
+    let (model, effort) = (s.codex_model(), s.codex_effort());
+    let efforts = models.iter().find(|m| m.id == model).map(|m| m.efforts.clone()).filter(|e| !e.is_empty());
+    let efforts = efforts.unwrap_or_else(|| codex::EFFORTS.map(String::from).to_vec());
+    let rows = vec![
+        on_off("codexEnabled", de!("Unter „Starten mit“ anbieten, wenn installiert"), s.codex_enabled(), Settings::set_codex_enabled),
+        texts("codexMode", de!("Startmodus"), &codex::MODES, s.codex_mode(), Settings::set_codex_mode),
+        optional("codexModel", de!("Modell"), models.into_iter().map(|m| (m.id, m.name)).collect(), model, Settings::set_codex_model),
+        optional("codexEffort", de!("Effort"), efforts.into_iter().map(|e| (e.clone(), e)).collect(), effort, Settings::set_codex_effort),
+    ];
+    block(de!("Codex"), de!("gilt für neu gestartete Codex-Prozesse"), rows)
+}
+
+/// Dropdown mit „Standard“ vorn; ein gespeicherter Wert, den es nicht mehr gibt, steht markiert am Ende.
+fn optional(id: &str, title: &str, mut options: Vec<(String, String)>, current: String, set: fn(&mut Settings, &str)) -> Row {
+    options.insert(0, (String::new(), tx(de!("Standard"))));
+    if !options.iter().any(|(v, _)| *v == current) {
+        options.push((current.clone(), trd!("%@ (nicht vorhanden)", current.as_str())));
+    }
+    select(id, title, options, current, setter(move |s, v: String| set(s, &v)))
 }
 
 fn account_rows(c: &Context) -> Vec<Row> {
@@ -600,6 +626,7 @@ pub fn build(c: &Context, armed: Option<&str>) -> Vec<Block> {
     vec![
         sessions(c),
         claude(c),
+        codex(c),
         accounts(c),
         appearance(c),
         customize(c),
@@ -641,19 +668,19 @@ mod tests {
     }
 
     #[test]
-    fn fourteen_blocks_in_the_order_of_the_mac_app() {
+    fn fifteen_blocks_in_the_order_of_the_mac_app_plus_codex() {
         let blocks = built();
-        assert_eq!(blocks.len(), 14);
+        assert_eq!(blocks.len(), 15);
         let heads: Vec<_> = blocks.iter().map(|b| b.heading.as_ref().map(|h| h.0.as_str()).unwrap_or("")).collect();
-        assert_eq!(&heads[..4], ["Sessions", "Claude", "Konten", "Darstellung"]);
-        assert_eq!(heads[12], "Tastenkürzel");
-        assert_eq!(heads[13], "");
+        assert_eq!(&heads[..5], ["Sessions", "Claude", "Codex", "Konten", "Darstellung"]);
+        assert_eq!(heads[13], "Tastenkürzel");
+        assert_eq!(heads[14], "");
     }
 
     #[test]
     fn hotkey_rows_are_found_by_their_help_text() {
         let blocks = built();
-        let row = blocks[12].rows.iter().find(|r| r.id == "nextWaiting").unwrap();
+        let row = blocks[13].rows.iter().find(|r| r.id == "nextWaiting").unwrap();
         assert!(row.search.iter().any(|t| t.contains("wartet")), "{:?}", row.search);
     }
 
@@ -702,7 +729,7 @@ mod tests {
     #[test]
     fn changes_apply_immediately_and_can_be_reverted() {
         let blocks = built();
-        let row = blocks[5].rows.iter().find(|r| r.id == "stackShowPath").unwrap();
+        let row = blocks[6].rows.iter().find(|r| r.id == "stackShowPath").unwrap();
         let Control::Select { set, value, .. } = &row.control else { panic!("kein Dropdown") };
         let mut s = Settings::default();
         let original = s.stack_show_path();
@@ -719,7 +746,7 @@ mod tests {
         let s = Settings::from_bytes(br#"{"sidebar.style":"tinted"}"#);
         let backend = MockBackend::new();
         let blocks = build(&Context { settings: &s, backend: &backend, theme_id: "mocha", platform: Platform::Windows }, None);
-        let row = blocks[5].rows.iter().find(|r| r.id == "sidebarStyle").unwrap();
+        let row = blocks[6].rows.iter().find(|r| r.id == "sidebarStyle").unwrap();
         let Control::Select { options, value, .. } = &row.control else { panic!("kein Dropdown") };
         assert_eq!(value, "classic");
         assert_eq!(options.len(), 2);
@@ -745,7 +772,7 @@ mod tests {
     #[test]
     fn color_scheme_offers_all_twelve() {
         let blocks = built();
-        let row = blocks[3].rows.iter().find(|r| r.id == "colorTheme").unwrap();
+        let row = blocks[4].rows.iter().find(|r| r.id == "colorTheme").unwrap();
         let Control::Select { options, value, .. } = &row.control else { panic!("kein Dropdown") };
         assert_eq!(options.len(), 12);
         assert_eq!(value, "mocha");
@@ -762,9 +789,26 @@ mod tests {
     }
 
     #[test]
+    fn codex_rows_follow_the_models_codex_knows() {
+        let options = |s: &Settings, id: &str| {
+            let backend = MockBackend::new();
+            let rows = codex(&Context { settings: s, backend: &backend, theme_id: "mocha", platform: Platform::Windows }).rows;
+            let Control::Select { options, value, set } = rows.into_iter().find(|r| r.id == id).unwrap().control else { panic!("kein Dropdown") };
+            (options.into_iter().map(|o| o.0).collect::<Vec<_>>(), value, set)
+        };
+        let mut s = Settings::default();
+        assert_eq!(options(&s, "codexModel").0, ["", "gpt-a", "gpt-b"]);
+        assert_eq!(options(&s, "codexEffort").0.len(), 7, "ohne Modell alle Stufen und Standard");
+        (options(&s, "codexModel").2)(&mut s, "gpt-a".into());
+        (options(&s, "codexEffort").2)(&mut s, "ultra".into());
+        assert_eq!((s.codex_model(), s.codex_effort()), ("gpt-a".to_string(), "ultra".to_string()));
+        assert_eq!(options(&s, "codexEffort").0, ["", "low", "high", "ultra"], "nur Stufen des Modells, der gespeicherte Wert bleibt sichtbar");
+    }
+
+    #[test]
     fn choosing_a_feature_model_switches_the_feature_on() {
         let blocks = built();
-        let row = blocks[11].rows.iter().find(|r| r.id == "feature.sessionTitle.model").unwrap();
+        let row = blocks[12].rows.iter().find(|r| r.id == "feature.sessionTitle.model").unwrap();
         let Control::Select { set, .. } = &row.control else { panic!("kein Dropdown") };
         let mut s = Settings::default();
         set(&mut s, "ollama|qwen3:8b".to_string());

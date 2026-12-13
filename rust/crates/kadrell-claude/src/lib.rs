@@ -27,6 +27,7 @@ pub mod agent;
 pub mod attention;
 pub mod background_shells;
 pub mod cli;
+pub mod codex;
 pub mod folder_index;
 pub mod git;
 pub mod history;

@@ -103,6 +103,21 @@ Pi ist ohne `AgentKind` gebaut, wie Shell-Kacheln über das Schlüsselpräfix (`
 an oder setzt fort), der Statuskanal ist eine Pi-Extension (`Services/Pi/kadrell.ts`), die Kadrell vor jedem Start
 nach `~/.pi/agent/extensions/` legt. Beim Umbau auf `AgentKind` wird daraus `case pi`, `Session.model` bleibt.
 
+## Nachtrag 2026-12-13: Codex in der Rust-App
+
+Gebaut wie Pi über das Schlüsselpräfix (`codex-<uuid>`, `Session::is_codex`), geprüft mit codex-cli 0.177.4. Abweichungen
+von der Tabelle oben:
+
+- Kein Eintrag in `~/.codex/hooks.json`: die Hooks gehen per `-c` an jeden Prozess. Codex fragt einmal „Hooks need review“.
+- `--no-daemon` ist Pflicht. Codex startet sonst einen gemeinsamen Hintergrundserver, der die Hooks ohne die Umgebung der
+  Kachel ausführt.
+- Nach einer Freigabe meldet erst `PostToolUse` wieder „arbeitet“, ein Ereignis für die Antwort selbst gibt es nicht.
+- `SessionStart` feuert erst mit der ersten Eingabe. Eine Kachel ohne Eingabe hat keine Konversation und startet neu.
+- Modelle und ihre Effort-Stufen stehen in `~/.codex/models_cache.json`, ein Flag für Effort gibt es nicht
+  (`-c model_reasoning_effort`).
+
+Die Swift-Mac-App kennt Codex noch nicht.
+
 ## Nebenbefund: Claude Code mit fremden Backends
 
 Ohne CLI-Wechsel geht auch `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN` (Ollama ≥ 0.14 `/v1/messages`, llama.cpp

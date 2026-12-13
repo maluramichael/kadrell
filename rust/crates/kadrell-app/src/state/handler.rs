@@ -72,6 +72,10 @@ impl ControlHandler for AppState {
         self.pi_model().is_some()
     }
 
+    fn codex_available(&self) -> bool {
+        self.codex_binary().is_some()
+    }
+
     fn bracketed_paste(&self, key: &str) -> Option<bool> {
         self.term(key).map(|t| t.bracketed_paste())
     }
@@ -107,6 +111,9 @@ impl ControlHandler for AppState {
         if request.pi {
             let model = self.pi_model().ok_or_else(|| ControlError::new("--pi braucht pi und ein Modell unter Einstellungen › Modelle für Funktionen › Pi-Sessions"))?;
             return Ok(self.new_pi_session(&request.cwd, request.group.as_deref(), request.show, request.prompt, &model));
+        }
+        if request.codex {
+            return Ok(self.new_codex_session(&request.cwd, request.group.as_deref(), request.show, request.prompt, request.model, request.effort));
         }
         let mut session = match &request.resume {
             Some(id) => Session::new(id, &request.cwd, now_ms(), id, ""),

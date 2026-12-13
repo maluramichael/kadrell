@@ -96,13 +96,13 @@ fn path_sep() -> char {
     if cfg!(windows) { ';' } else { ':' }
 }
 
-/// `pi` im PATH der Login-Shell, sonst unter `~/.local/bin` (Standard des Pi-Installers). nil = Pi fehlt.
+/// `name` (`pi`, `codex`) im PATH der Login-Shell, sonst unter `~/.local/bin` (Standard des Pi-Installers). nil = fehlt.
 /// `is_file` prüft, ob es die Datei gibt und sie ausführbar ist; unter Windows probiert es zusätzlich `.exe`/`.cmd`.
-pub fn binary(env: &BTreeMap<String, String>, home: &str, is_file: &dyn Fn(&str) -> bool) -> Option<String> {
+pub fn binary(name: &str, env: &BTreeMap<String, String>, home: &str, is_file: &dyn Fn(&str) -> bool) -> Option<String> {
     let mut dirs: Vec<String> = env.get("PATH").map(|p| p.split(path_sep()).filter(|d| !d.is_empty()).map(String::from).collect()).unwrap_or_default();
     dirs.push(format!("{home}/.local/bin"));
     let exts: Vec<&str> = if cfg!(windows) { vec!["", ".exe", ".cmd"] } else { vec![""] };
-    dirs.iter().flat_map(|d| exts.iter().map(move |e| format!("{}{e}", paths::join(d, "pi")))).find(|c| is_file(c))
+    dirs.iter().flat_map(|d| exts.iter().map(move |e| format!("{}{e}", paths::join(d, name)))).find(|c| is_file(c))
 }
 
 /// PATH für die Pi-Kachel mit dem Ordner von `pi` vorne, falls er fehlt. Aus Dock oder Finder gestartet hat die
@@ -251,10 +251,10 @@ mod tests {
         let home = TempDir::new("pibin");
         let env: BTreeMap<String, String> = [("PATH".to_string(), "/nirgends".to_string())].into();
         let is_file = |p: &str| std::path::Path::new(p).is_file();
-        assert_eq!(binary(&env, &home.path(), &is_file), None);
+        assert_eq!(binary("pi", &env, &home.path(), &is_file), None);
         let exe = if cfg!(windows) { "pi.exe" } else { "pi" };
         let file = home.write(&format!(".local/bin/{exe}"), "#!/bin/sh\n");
-        assert_eq!(binary(&env, &home.path(), &is_file), Some(file));
+        assert_eq!(binary("pi", &env, &home.path(), &is_file), Some(file));
     }
 
     #[test]

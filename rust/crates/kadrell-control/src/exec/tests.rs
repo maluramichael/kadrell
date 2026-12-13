@@ -340,6 +340,10 @@ fn new_session_pi_and_host() {
     h.pi = true;
     assert_eq!(run(&mut h, &["new", "--pi", "-d", "Idee"]).status, 0);
     assert!(last_new(&h).pi);
+    assert_eq!(stderr(run(&mut h, &["new", "--codex"])), "kadrell: --codex braucht codex im PATH oder unter ~/.local/bin\n");
+    h.codex = true;
+    assert_eq!(run(&mut h, &["new", "--codex", "-d", "--effort", "ultra"]).status, 0);
+    assert!(last_new(&h).codex && last_new(&h).effort.as_deref() == Some("ultra"));
     // --host: eigene Gruppe und Ordner, Name und -d wirken, kein Ordner nötig.
     let r = run(&mut h, &["new", "--host", "vault", "--tmux", "main", "-d", "--name", "Tresor"]);
     assert_eq!(r.status, 0, "{}", r.stderr);

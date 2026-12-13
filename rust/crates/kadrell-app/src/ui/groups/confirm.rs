@@ -56,6 +56,10 @@ pub fn close_session_spec(s: &Session) -> ConfirmSpec {
         trd!("Die Verbindung wird getrennt, die tmux-Session auf %@ läuft weiter.", s.host.clone().unwrap_or_default())
     } else if s.is_shell() {
         trd!("Die Shell und alles, was darin läuft, wird beendet.")
+    } else if let Some(thread) = s.codex_thread() {
+        trd!("Codex wird beendet und die Kachel entfernt. Die Konversation bleibt erhalten: codex resume %@", thread)
+    } else if s.is_codex() {
+        trd!("Codex wird beendet und die Kachel entfernt.")
     } else {
         trd!("Claude wird beendet und die Kachel entfernt. Die Konversation bleibt erhalten: claude --resume %@", &s.session_id)
     };
@@ -87,7 +91,11 @@ pub fn close_group_spec(id: &str, name: &str, members: usize) -> ConfirmSpec {
 pub fn stop_session_spec(s: &Session) -> ConfirmSpec {
     ConfirmSpec {
         title: trd!("Session „%@“ stoppen?", s.title()),
-        info: trd!("Claude wird beendet, die Kachel bleibt. Ein Klick setzt die Konversation fort."),
+        info: if s.is_codex() {
+            trd!("Codex wird beendet, die Kachel bleibt. Ein Klick setzt die Konversation fort.")
+        } else {
+            trd!("Claude wird beendet, die Kachel bleibt. Ein Klick setzt die Konversation fort.")
+        },
         button: trd!("Stoppen"),
         destructive: false,
         info_only: false,
@@ -280,6 +288,10 @@ mod tests {
         assert_eq!(claude.title, "„Titel“ beenden und entfernen?");
         assert!(claude.info.ends_with("claude --resume claude-uuid"));
         assert!(claude.destructive && claude.ask == Some(Ask::CloseSession));
+        let codex = close_session_spec(&Session::new("codex-1", "C:/p", 1.0, "thread-1", ""));
+        assert!(codex.info.ends_with("codex resume thread-1"), "{}", codex.info);
+        let fresh = close_session_spec(&Session::new("codex-1", "C:/p", 1.0, "codex-1", ""));
+        assert_eq!(fresh.info, "Codex wird beendet und die Kachel entfernt.", "ohne Konversation nichts zum Fortsetzen");
         let shell = close_session_spec(&Session::new("shell-1", "C:/p", 1.0, "shell-1", ""));
         assert_eq!(shell.info, "Die Shell und alles, was darin läuft, wird beendet.");
         let remote = close_session_spec(&session("r", Some("box")));

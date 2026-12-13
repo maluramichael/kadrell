@@ -1,5 +1,5 @@
-//! „Starten mit“ (Swift: `UI/AgentPickView.swift`, `App/AppDelegate+AgentPick.swift`): Auswahl zwischen Claude und Pi vor
-//! jeder neuen Session, sobald Pi nutzbar ist. Der zuletzt gewählte Agent steht oben und ist markiert, ⏎ startet ihn.
+//! „Starten mit“ (Swift: `UI/AgentPickView.swift`, `App/AppDelegate+AgentPick.swift`): Auswahl zwischen Claude, Codex und
+//! Pi vor jeder neuen Session, sobald neben Claude noch einer nutzbar ist. Der zuletzt gewählte Agent steht oben und ist markiert, ⏎ startet ihn.
 //! Tippen filtert unscharf über die Namen, ↑↓ wählt. Alle interaktiven Wege zu einer neuen Session laufen hier durch
 //! (⌘N, ⌘⏎, Kontextmenüs, Schnellstart); `kadrell new`, Terminal, Remote und Fortsetzen starten direkt.
 
@@ -55,7 +55,7 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// Eine Zeile der Auswahl: der Agent und rechts Startflags (Claude) oder das lokale Modell (Pi).
+/// Eine Zeile der Auswahl: der Agent und rechts Startflags (Claude, Codex) oder das lokale Modell (Pi).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PickOption {
     pub kind: AgentKind,
@@ -128,6 +128,12 @@ pub fn claude_summary(s: &Settings) -> String {
     parts.join(" · ")
 }
 
+/// Dasselbe für Codex: Modell, Startmodus und Effort, soweit eingestellt.
+pub fn codex_summary(s: &Settings) -> String {
+    let model = Some(s.codex_model()).filter(|m| !m.is_empty()).unwrap_or_else(|| trd!("Standardmodell"));
+    [model, s.codex_mode(), s.codex_effort()].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" · ")
+}
+
 /// Zeile unter „Pi“: das lokale Modell oder Pis eigener Standard aus dessen Einstellungen.
 pub fn pi_detail(model: &kadrell_claude::pi::PiModel, home: &str) -> String {
     match model.local() {
@@ -136,12 +142,11 @@ pub fn pi_detail(model: &kadrell_claude::pi::PiModel, home: &str) -> String {
     }
 }
 
-/// Die Zeilen der Auswahl für den Stand der App (Claude und Pi).
-pub fn options_for(state: &AppState, pi: &kadrell_claude::pi::PiModel) -> Vec<PickOption> {
-    vec![
-        PickOption { kind: AgentKind::Claude, detail: claude_summary(&state.settings) },
-        PickOption { kind: AgentKind::Pi, detail: pi_detail(pi, &state.home()) },
-    ]
+/// Die Zeilen der Auswahl für den Stand der App: Claude immer, Codex und Pi nur, wenn sie nutzbar sind.
+pub fn options_for(state: &AppState) -> Vec<PickOption> {
+    let codex = state.codex_offered().then(|| PickOption { kind: AgentKind::Codex, detail: codex_summary(&state.settings) });
+    let pi = state.pi_model().map(|m| PickOption { kind: AgentKind::Pi, detail: pi_detail(&m, &state.home()) });
+    std::iter::once(PickOption { kind: AgentKind::Claude, detail: claude_summary(&state.settings) }).chain(codex).chain(pi).collect()
 }
 
 /// Anzeigetext des Pi-Modells für Meldungen.
@@ -241,14 +246,15 @@ impl Focusable for AgentPick {
 // MARK: Anbindung an die Shell
 
 impl Shell {
-    /// Neue Session im Ordner `cwd`: mit nutzbarem Pi erst die Auswahl „Starten mit“, sonst startet Claude sofort wie
-    /// bisher (Swift: `startNewSession`).
+    /// Neue Session im Ordner `cwd`: mit nutzbarem Codex oder Pi erst die Auswahl „Starten mit“, sonst startet Claude
+    /// sofort (Swift: `startNewSession`).
     pub fn start_new_session(&mut self, group: Option<String>, cwd: &str, prompt: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let cwd = cwd.replace('\\', "/");
-        let Some(pi) = self.state.pi_model() else {
+        let options = options_for(&self.state);
+        if options.len() < 2 {
             return self.start_agent(AgentKind::Claude, group, &cwd, prompt, window, cx);
-        };
-        let state = AgentPickState::new(&cwd, options_for(&self.state, &pi), self.state.settings.last_agent());
+        }
+        let state = AgentPickState::new(&cwd, options, self.state.settings.last_agent());
         if state.list.first().is_some_and(|o| o.kind == AgentKind::Pi) {
             self.state.models.warm_up(kadrell_models::Feature::PiSession);
         }
@@ -270,14 +276,13 @@ impl Shell {
     }
 
     /// Für Screenshots ohne Eingabe: `KADRELL_DEV_OVERLAY=agentpick` zeigt die Auswahl im Ordner `KADRELL_DEV_QUERY` (sonst
-    /// im Startordner), auch ohne installiertes Pi.
+    /// im Startordner).
     pub fn open_agent_pick_from_env(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::env::var("KADRELL_DEV_OVERLAY").as_deref() != Ok("agentpick") {
             return;
         }
         let folder = std::env::var("KADRELL_DEV_QUERY").unwrap_or_else(|_| self.state.home());
-        let pi = self.state.pi_model().unwrap_or(kadrell_claude::pi::PiModel::PiDefault);
-        let state = AgentPickState::new(&folder, options_for(&self.state, &pi), self.state.settings.last_agent());
+        let state = AgentPickState::new(&folder, options_for(&self.state), self.state.settings.last_agent());
         let home = self.state.home();
         self.agent_pick = Some(cx.new(|cx| AgentPick::new(state, &home, window, cx)));
         cx.notify();
@@ -288,6 +293,9 @@ impl Shell {
             AgentKind::Claude => {
                 let key = kadrell_core::Session::fresh(cwd, crate::state::now_ms());
                 self.state.add_session(key, group.as_deref(), true, prompt);
+            }
+            AgentKind::Codex => {
+                self.state.new_codex_session(cwd, group.as_deref(), true, prompt, None, None);
             }
             AgentKind::Pi => {
                 if let Some(model) = self.state.pi_model() {
@@ -369,6 +377,16 @@ mod tests {
         let summary = claude_summary(&s);
         assert!(summary.starts_with("sonnet · "), "{summary}");
         assert!(summary.contains("high"));
+    }
+
+    #[test]
+    fn codex_summary_lists_only_what_is_set() {
+        let mut s = Settings::default();
+        assert_eq!(codex_summary(&s), "Standardmodell");
+        s.set_codex_model("gpt-x");
+        s.set_codex_mode("read-only");
+        s.set_codex_effort("high");
+        assert_eq!(codex_summary(&s), "gpt-x · read-only · high");
     }
 
     #[test]

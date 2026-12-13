@@ -30,7 +30,7 @@ pub fn candidate_of(s: &Session) -> TitleCandidate {
         id: s.id.clone(),
         cwd: s.cwd.clone(),
         first_prompt: s.first_prompt.clone(),
-        has_transcript: !s.is_shell() && !s.is_remote() && !s.is_pi(),
+        has_transcript: s.has_transcript(),
         custom_name: s.custom_name.clone(),
         local_title: s.local_title.clone(),
     }

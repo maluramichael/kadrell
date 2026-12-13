@@ -21,6 +21,7 @@ pub enum SessionKind {
     Shell,
     Remote,
     Pi,
+    Codex,
 }
 
 /// Der Teil von `Session` (Kern), den Poll und Hooks lesen und schreiben. Die gespeicherten Felder tragen dieselben
@@ -334,7 +335,7 @@ impl SessionRegistry {
     }
 
     fn fill_first_prompts(&mut self, merged: &mut [SessionRecord], env: &dyn PollEnv) {
-        // Shell-, Remote- und Pi-Sessions haben nie ein Transcript, sonst würde jeder Poll erneut vergeblich scannen.
+        // Shell-, Remote-, Pi- und Codex-Sessions haben nie ein Transcript, sonst würde jeder Poll erneut vergeblich scannen.
         let missing: Vec<String> = merged
             .iter()
             .filter(|s| s.name.is_empty() && s.has_transcript() && !self.reported.contains(&s.id) && !self.first_prompts.contains_key(&s.session_id))

@@ -127,6 +127,10 @@ impl Backend for LiveBackend {
         self.models.llama_detected()
     }
 
+    fn codex_models(&self) -> Vec<kadrell_claude::codex::CodexModel> {
+        self.models.codex_models()
+    }
+
     fn pi_default(&self) -> Option<String> {
         self.models.pi_default()
     }

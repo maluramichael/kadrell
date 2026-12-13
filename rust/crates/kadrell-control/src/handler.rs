@@ -61,6 +61,8 @@ pub struct NewRequest {
     pub tmux: Option<String>,
     /// Pi statt Claude. Ob Pi und ein Modell vorhanden sind, steht schon fest (`pi_available`).
     pub pi: bool,
+    /// Codex CLI statt Claude, schon geprüft (`codex_available`).
+    pub codex: bool,
     pub model: Option<String>,
     pub effort: Option<String>,
 }
@@ -93,6 +95,8 @@ pub trait ControlHandler {
     fn resume_blocker(&self, session_id: &str) -> Option<ResumeBlocker>;
     /// Pi ist installiert und ein Modell für Pi-Sessions gewählt.
     fn pi_available(&self) -> bool;
+    /// Codex CLI ist installiert.
+    fn codex_available(&self) -> bool;
     /// `None`: die Session hat kein laufendes Terminal. `Some(an)`: ob das Programm bracketed paste eingeschaltet hat.
     fn bracketed_paste(&self, key: &str) -> Option<bool>;
     fn capture(&self, key: &str, all: bool) -> Capture;

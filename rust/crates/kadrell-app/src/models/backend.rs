@@ -2,6 +2,7 @@
 //! `kadrell-models`. Konten kennt dieses Backend nicht (die liefert `usage::backend`, das dieses hier einbaut).
 
 use gpui::App;
+use kadrell_claude::codex::{self, CodexModel};
 use kadrell_models::{LocalModel, LocalModelRef, LocalModels, LocalProviderKind, Status};
 
 use super::ModelsGlobal;
@@ -15,11 +16,14 @@ pub fn create(cx: &App) -> Option<Box<dyn Backend>> {
 
 pub struct ModelsBackend {
     models: LocalModels,
+    /// Einmal je Dialog gelesen: die Abschnitte entstehen bei jedem Zeichnen neu.
+    codex: Vec<CodexModel>,
 }
 
 impl ModelsBackend {
     pub fn new(models: LocalModels) -> ModelsBackend {
-        ModelsBackend { models }
+        let dir = codex::config_dir(std::env::var("CODEX_HOME").ok().as_ref(), &crate::ui::folders::home_dir());
+        ModelsBackend { models, codex: codex::models(&dir) }
     }
 
     fn installed(&self) -> Vec<LocalModel> {
@@ -127,6 +131,10 @@ impl Backend for ModelsBackend {
 
     fn llama_detected(&self) -> Option<String> {
         Some(self.models.llama_binary()).filter(|p| !p.is_empty())
+    }
+
+    fn codex_models(&self) -> Vec<CodexModel> {
+        self.codex.clone()
     }
 
     fn pi_default(&self) -> Option<String> {
