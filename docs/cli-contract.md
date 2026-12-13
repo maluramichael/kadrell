@@ -32,9 +32,8 @@ Dazu `ssh-hosts [--json]`, `layout grid|main|spiral|custom|scroll|stack`, `zoom 
 und `select -a`. Sie gelten in der Mac-App (Swift) und in der Rust-App (`rust/`, Mac und Windows). Die
 Windows-Terminal-App (`windows/`) meldet sie als unbekannt.
 
-Nur die Rust-App kennt Codex CLI: `new --codex [--model m] [--effort e]` (`--effort` dort auch `ultra`, nicht mit `--pi`,
-`--resume` oder `--host`) und `hook codex` (wie `hook claude`, für die Hooks von Codex). Swift-Mac-App und
-Windows-Terminal-App melden beides als unbekannt.
+Codex CLI (Rust-App, Windows und Mac): `new --codex [--model m] [--effort e]` (`--effort` dort auch `ultra`, nicht mit
+`--pi`, `--resume` oder `--host`) und `hook codex` (wie `hook claude`, für die Hooks von Codex).
 
 `kill-server` (beendet die Instanz, alle Sessions enden, wie bei tmux) gibt es in der Windows-Terminal-App und in der
 Rust-App, auf Windows wie auf dem Mac. Die Swift-Mac-App kennt es nicht.

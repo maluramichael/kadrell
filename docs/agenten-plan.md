@@ -116,8 +116,6 @@ von der Tabelle oben:
 - Modelle und ihre Effort-Stufen stehen in `~/.codex/models_cache.json`, ein Flag für Effort gibt es nicht
   (`-c model_reasoning_effort`).
 
-Die Swift-Mac-App kennt Codex noch nicht.
-
 ## Nebenbefund: Claude Code mit fremden Backends
 
 Ohne CLI-Wechsel geht auch `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN` (Ollama ≥ 0.14 `/v1/messages`, llama.cpp
