@@ -10,7 +10,8 @@ final class StatsViewRenderTests: XCTestCase {
 
     private static func demoModel() async -> StatsModel {
         let now = Date()
-        let source = LimitSource(id: "a", title: "michael@example.org", detail: "5h 45% · 7d 56% · vor 3 min", kinds: LimitKind.allCases, current: nil)
+        let source = LimitSource(id: "a", title: "michael@example.org", detail: "5h 45% · 7d 56% · vor 3 min", kinds: LimitKind.allCases, current: nil,
+                                 weeklyResets: now.addingTimeInterval(2.5 * 24 * 3600))
         let ultra = LimitSource(id: "b", title: "Ultra", detail: "7d 12% · vor 12 min", kinds: [.weekly, .fable], current: nil)
         let samples = stride(from: 0.0, to: 6 * 24 * 3600, by: 1800).flatMap { ago -> [UsageSample] in
             let t = now.timeIntervalSince1970 - ago

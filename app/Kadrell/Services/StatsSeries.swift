@@ -325,6 +325,32 @@ enum LimitStats {
         return [((last.date, last.value), (now, last.value))]
     }
 
+    /// Tagesplan des 7-Tage-Limits als Stufen, geklemmt auf `[from, now]`: je Tag des Fensters der Stand, den man
+    /// bei gleichmäßiger Verteilung haben dürfte (`Usage.weeklyPlan`). Der Endpunkt nennt nur den nächsten Reset,
+    /// frühere Fenster liegen in 7-Tage-Schritten davor. Ein veralteter Reset rückt in 7-Tage-Schritten vor.
+    static func ceilings(resets: Date?, from: Date, now: Date) -> [PlanStep] {
+        guard var end = resets else { return [] }
+        let week: TimeInterval = 7 * 24 * 3600
+        while end <= now { end += week }
+        while end.addingTimeInterval(-week) > from { end -= week }
+        var steps: [PlanStep] = []
+        for windowEnd in stride(from: end, to: now.addingTimeInterval(week), by: week) {
+            steps += planSteps(until: windowEnd, from: from, now: now)
+        }
+        return steps
+    }
+
+    private static func planSteps(until end: Date, from: Date, now: Date) -> [PlanStep] {
+        let day: TimeInterval = 24 * 3600
+        let plan = Usage(weeklyResets: end)
+        return (0..<7).compactMap { index -> PlanStep? in
+            let start = end.addingTimeInterval(Double(index - 7) * day)
+            let visible = max(start, from), stop = min(start.addingTimeInterval(day), now)
+            guard visible < stop, let value = plan.weeklyPlan(now: start) else { return nil }
+            return PlanStep(start: visible, end: stop, value: value)
+        }
+    }
+
     private static func segmented(_ peaks: [(t: Double, value: Int)], kind: LimitKind, gap: TimeInterval) -> [LimitPoint] {
         var segment = 0
         var previous: Double?
@@ -336,6 +362,15 @@ enum LimitStats {
     }
 }
 
+/// Ein Tag des Wochenplans: bis hierhin dürfte das 7-Tage-Limit verbraucht sein.
+struct PlanStep: Identifiable, Equatable, Sendable {
+    let start: Date
+    let end: Date
+    let value: Int
+
+    var id: Double { start.timeIntervalSince1970 }
+}
+
 /// Eine Kachel der Limits. Titel und Detail entstehen auf dem Main-Actor, weil sie vom Sprach-Bundle abhängen.
 struct LimitSource: Sendable {
     let id: String
@@ -344,6 +379,8 @@ struct LimitSource: Sendable {
     let kinds: [LimitKind]
     /// Letzter Stand aus dem Account-Cache: So hat die Kachel gleich einen Punkt, auch vor der ersten neuen Messung.
     let current: UsageSample?
+    /// Nächster 7-Tage-Reset laut Cache, daran hängt der Tagesplan. Nil: kein Plan.
+    var weeklyResets: Date? = nil
 }
 
 struct AccountLimits: Identifiable, Equatable, Sendable {
@@ -353,6 +390,8 @@ struct AccountLimits: Identifiable, Equatable, Sendable {
     let points: [LimitPoint]
     /// Gestrichelte Stücke über Lücken und bis an die Ränder, siehe `LimitStats.bridges`.
     var bridges: [LimitPoint] = []
+    /// Tagesplan des 7-Tage-Limits, siehe `LimitStats.ceilings`.
+    var ceilings: [PlanStep] = []
 
     var isEmpty: Bool { points.isEmpty && bridges.isEmpty }
 }
@@ -388,8 +427,11 @@ struct StatsSnapshot: Equatable, Sendable {
         return sources.map { source in
             let own = merged(grouped[source.id] ?? [], current: source.current)
             let points = LimitStats.points(own, range: range, now: now, kinds: source.kinds)
+            // Im Jahr wären es 365 Stufen von wenigen Pixeln, dort trägt der Plan nichts mehr.
+            let resets = source.kinds.contains(.weekly) && range != .year ? source.weeklyResets : nil
             return AccountLimits(id: source.id, title: source.title, detail: source.detail, points: points,
-                                 bridges: LimitStats.bridges(points, samples: own, range: range, now: now, kinds: source.kinds))
+                                 bridges: LimitStats.bridges(points, samples: own, range: range, now: now, kinds: source.kinds),
+                                 ceilings: LimitStats.ceilings(resets: resets, from: now.addingTimeInterval(-range.span), now: now))
         }
     }
 

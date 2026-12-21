@@ -139,6 +139,12 @@
         "en": { "stringUnit": { "state": "translated", "value": "Used, in percent" } }
       }
     },
+    "Tagesplan": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Tagesplan" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Daily plan" } }
+      }
+    },
     "Noch keine Messwerte in diesem Zeitraum.": {
       "localizations": {
         "de": { "stringUnit": { "state": "translated", "value": "Noch keine Messwerte in diesem Zeitraum." } },

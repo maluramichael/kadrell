@@ -179,6 +179,36 @@ final class StatsSeriesTests: XCTestCase {
         XCTAssertEqual(limits.bridges.map(\.date), [now.addingTimeInterval(-StatsRange.day.span), now])
     }
 
+    /// Tagesplan: ab Reset−7d je Tag ein Siebtel mehr, die Stufen springen zur Reset-Uhrzeit.
+    func testCeilingsStepThroughWeek() {
+        let day: TimeInterval = 24 * 3600
+        let resets = now.addingTimeInterval(0.5 * day)
+        let steps = LimitStats.ceilings(resets: resets, from: now.addingTimeInterval(-7 * day), now: now)
+        XCTAssertEqual(steps.suffix(7).map(\.value), [14, 28, 42, 57, 71, 85, 100])
+        XCTAssertEqual(steps[steps.count - 7].start, resets.addingTimeInterval(-7 * day))
+        XCTAssertEqual(steps.last?.end, now, "geklemmt auf jetzt")
+        XCTAssertEqual(steps.first?.start, now.addingTimeInterval(-7 * day), "geklemmt auf den linken Rand")
+        XCTAssertEqual(steps.first?.value, 100, "letzter Tag des Fensters davor")
+    }
+
+    /// Ein veralteter Reset aus dem Cache rückt in 7-Tage-Schritten vor.
+    func testCeilingsAdvanceStaleReset() {
+        let day: TimeInterval = 24 * 3600
+        let fresh = LimitStats.ceilings(resets: now.addingTimeInterval(0.5 * day), from: now.addingTimeInterval(-day), now: now)
+        let stale = LimitStats.ceilings(resets: now.addingTimeInterval(-13.5 * day), from: now.addingTimeInterval(-day), now: now)
+        XCTAssertEqual(stale, fresh)
+        XCTAssertEqual(fresh.map(\.value), [85, 100])
+    }
+
+    func testNoCeilingsWithoutResetOrWeekly() {
+        XCTAssertTrue(LimitStats.ceilings(resets: nil, from: now.addingTimeInterval(-3600), now: now).isEmpty)
+        let session = LimitSource(id: "a", title: "A", detail: "", kinds: [.session], current: nil, weeklyResets: now)
+        XCTAssertTrue(StatsSnapshot.make(range: .day, now: now, samples: [], sources: [session], events: []).limits[0].ceilings.isEmpty)
+        let weekly = LimitSource(id: "a", title: "A", detail: "", kinds: [.weekly], current: nil, weeklyResets: now)
+        XCTAssertFalse(StatsSnapshot.make(range: .month, now: now, samples: [], sources: [weekly], events: []).limits[0].ceilings.isEmpty)
+        XCTAssertTrue(StatsSnapshot.make(range: .year, now: now, samples: [], sources: [weekly], events: []).limits[0].ceilings.isEmpty, "im Jahr zu dicht")
+    }
+
     /// Über ein Jahr fasst ein Punkt viele Messungen zusammen: Die Spitze vor dem Reset bleibt, der kleinere Wert fällt weg.
     func testLimitBucketsKeepPeak() {
         let width = StatsRange.year.span / LimitStats.maxPoints
