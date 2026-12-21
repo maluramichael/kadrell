@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use super::theme;
+use crate::appearance::Appearance;
 use crate::theme::{Theme, mixed_into_black};
 
 /// Höhe der oberen Leiste, die zugleich die Titelleiste ist.
@@ -67,6 +68,18 @@ pub fn v_seam(t: &Theme) -> Div {
         .h_full()
         .child(div().w(px(super::overlay::seam())).h_full().bg(seam_dark(t)))
         .child(div().w(px(super::overlay::seam())).h_full().bg(seam_light(t)))
+}
+
+/// Vertical divider between two areas of the window: the housing color with the opacity of tree and tiles, the seam on
+/// top. The seam alone is translucent, so a background image would show through as a bright line. `corner` leaves that
+/// height free at the top, where the rounded corner of the workspace draws housing and seam itself.
+pub fn v_divider(t: &Theme, a: &Appearance, corner: f32) -> Div {
+    div().flex_none().h_full().pt(px(corner)).child(v_seam(t).bg(a.panel_fill(t.panel)))
+}
+
+/// Horizontal divider, built like [`v_divider`].
+pub fn h_divider(t: &Theme, a: &Appearance) -> Div {
+    h_seam(t).bg(a.panel_fill(t.panel))
 }
 
 const CAPTION_WIDTH: f32 = 46.;

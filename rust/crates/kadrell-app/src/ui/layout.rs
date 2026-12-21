@@ -645,7 +645,7 @@ pub fn workspace(shell: &mut Shell, cx: &mut Context<Shell>) -> Stateful<gpui::D
     for (i, d) in dividers.iter().enumerate() {
         clipped = clipped.child(grip(d, i, cx));
     }
-    let area = div().id("workspace").relative().flex_1().min_w_0().min_h_0().bg(a.panel_fill(t.bg)).child(clipped).child(module_corner::view(&t, &a, covering));
+    let area = div().id("workspace").relative().flex_1().min_w_0().min_h_0().bg(a.panel_fill(t.bg)).rounded_tl(px(tile_look::module_radius(a.scale))).child(clipped).child(module_corner::view(&t, &a, covering));
     area.on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| on_move(this, ev, cx)))
         .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.end_drag()))
         .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, _| this.end_drag()))

@@ -13,7 +13,7 @@ use gpui::{
 };
 use kadrell_i18n::trd;
 
-use super::chrome::{h_seam, v_seam};
+use super::chrome::{h_seam, v_divider};
 use super::groups::drag::{DragRow, Dragged, Over, TreeView, can_drag, plan};
 use super::groups::files;
 use super::groups::rows::{DragGhost, Mark, RowKey, block_mark, middle_released, row_mark};
@@ -639,7 +639,9 @@ pub fn sidebar(groups: &[Group], sel: &Selection, ctx: &SidebarCtx, cx: &mut Con
         col = col.child(group_block(Place { g, head_order: order, grouped }, group, sel, ctx, &a, cx));
         order += 1 + if group.collapsed { 0 } else { group.sessions.len() };
     }
-    div().flex().flex_none().h_full().child(col).child(v_seam(&t))
+    // Only the main window has the rounded corner of the workspace next to the tree.
+    let corner = if ctx.win.is_none() { super::tile_look::module_radius(a.scale) } else { 0. };
+    div().flex().flex_none().h_full().child(col).child(v_divider(&t, &a, corner))
 }
 
 #[cfg(test)]

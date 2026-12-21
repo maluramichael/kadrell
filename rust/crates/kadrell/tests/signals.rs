@@ -28,10 +28,10 @@ impl Sandbox {
         std::fs::create_dir_all(root.join("tmp")).unwrap();
         std::fs::create_dir_all(root.join("work")).unwrap();
         let fake = root.join("fake-claude");
-        // Die App ruft das Binary zuerst mit `--version` auf (Probe, ohne Terminal). Der echte claude endet dort sofort,
-        // der Fake muss das auch tun: sonst bleibt ein verwaister `sleep` zurück, der nicht zur Sitzung gehört, und
-        // `claude.pid` zeigt je nach Reihenfolge auf ihn statt auf den Kindprozess der Sitzung.
-        let script = format!("#!/bin/sh\n[ \"$1\" = \"--version\" ] && {{ echo fake; exit 0; }}\necho $$ > '{}'\nexec sleep 600\n", root.join("claude.pid").display());
+        // Only the call for the session stays alive and writes its pid. The app also runs `--version` and `agents --json` in
+        // the background; the real claude exits there at once. If the fake slept there too, it would leave an orphan behind
+        // and, depending on the order, `claude.pid` would name that process instead of the session's.
+        let script = format!("#!/bin/sh\n[ \"$1\" = \"--session-id\" ] || {{ echo fake; exit 0; }}\necho $$ > '{}'\nexec sleep 600\n", root.join("claude.pid").display());
         std::fs::write(&fake, script).unwrap();
         run(&["/bin/chmod", "755", fake.to_str().unwrap()]);
         let settings = format!("{{\"claudeBinary\":{:?},\"ask.quit\":{ask_quit}}}", fake.to_str().unwrap());

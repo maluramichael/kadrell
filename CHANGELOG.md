@@ -2,6 +2,11 @@
 
 Neueste Version oben.
 
+## 2.0.1 (2026-12-21)
+
+- Fix: Mit Hintergrundbild bleibt zwischen Baum und Kacheln kein heller Strich mehr offen, auch nicht an den Seitenleisten der Extensions.
+- Fix: Die Linie unter der oberen Leiste läuft sauber in die runde Ecke der Arbeitsfläche, statt davor abzubrechen.
+
 ## 2.0.0 (2026-12-21)
 
 - Änderung: Kadrell ist neu gebaut. Dieselbe App läuft jetzt auf dem Mac und unter Windows (dort noch ohne Download), Aussehen und Bedienung bleiben gleich. Sessions, Gruppen, Konten und Einstellungen übernimmt sie beim ersten Start.

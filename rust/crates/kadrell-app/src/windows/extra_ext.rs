@@ -9,7 +9,7 @@ use kadrell_ext::panel::Dock;
 
 use super::{layout, split};
 use crate::theme::Theme;
-use crate::ui::chrome::{h_seam, v_seam};
+use crate::ui::chrome::{h_divider, v_divider};
 use crate::ui::ext::model::PanelEntry;
 use crate::ui::ext::panel::ExtPanel;
 
@@ -62,13 +62,14 @@ pub fn left_column(
     }
     let width = sides.tree_width(window.viewport_size().width.as_f32());
     let dock_h = sides.dock_height(column_h);
+    let a = crate::appearance::current(cx);
     let dock = div()
         .flex()
         .flex_none()
         .h(px(dock_h))
         .min_h(px(layout::DOCK_MIN_H))
-        .child(div().flex().flex_col().flex_none().w(px(width)).h_full().child(h_seam(t)).child(panel.clone()))
-        .child(v_seam(t));
+        .child(div().flex().flex_col().flex_none().w(px(width)).h_full().child(h_divider(t, &a)).child(panel.clone()))
+        .child(v_divider(t, &a, 0.));
     let tree = div().flex().flex_1().min_h(px(layout::TREE_MIN_H)).child(sidebar);
     let grip = split::grip("grip-dock", split::DockDrag, false).bottom(px(dock_h - 1. - layout::GRAB / 2.));
     div()
@@ -91,5 +92,5 @@ pub fn right_panel(sides: &layout::Sides, panel: &Entity<ExtPanel>, window: &Win
     }
     let width = sides.right_width(window.viewport_size().width.as_f32());
     let column = div().flex().flex_col().flex_none().w(px(width)).h_full().child(panel.clone());
-    Some(div().flex().flex_none().h_full().child(v_seam(t)).child(column).into_any_element())
+    Some(div().flex().flex_none().h_full().child(v_divider(t, &crate::appearance::current(cx), 0.)).child(column).into_any_element())
 }

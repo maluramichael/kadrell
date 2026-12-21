@@ -1,9 +1,10 @@
 //! Runde Ecke oben links an der Arbeitsfläche, Port von `ModuleCornerView.swift`. Liegt 2 px links und oberhalb der
 //! Arbeitsfläche, also genau auf den geraden Fugen von Trenner und Leiste, und führt sie als Viertelbogen um die Ecke:
 //! außen dunkel, innen hell, je 1 px. Außerhalb des Bogens Gehäuse wie der Baum, innerhalb durchsichtig. Lässt jeden Klick
-//! durch. Mittelpunkt des Bogens ist die untere rechte Ecke der Fläche.
+//! durch. Mittelpunkt des Bogens ist die untere rechte Ecke der Fläche. Anders als in Swift bleibt die Fuge der Leiste
+//! oben frei: sie läuft gerade durch und geht in den Bogen über, statt an der Ecke abzubrechen.
 
-use gpui::{Bounds, IntoElement, PathBuilder, Pixels, Styled, canvas, fill, point, px, size};
+use gpui::{Bounds, IntoElement, PathBuilder, Pixels, Styled, canvas, point, px};
 
 use super::chrome::{seam_dark, seam_light};
 use super::tile_look::{self, MODULE_SEAM};
@@ -40,14 +41,14 @@ fn stroke_arc(window: &mut gpui::Window, origin: (f32, f32), k: f32, r: f32, col
 pub fn view(t: &Theme, a: &Appearance, covering: bool) -> impl IntoElement + use<> {
     let k = extent(a.scale);
     let housing = if covering { t.panel } else { a.panel_fill(t.panel) };
-    let (panel, light, dark) = (t.panel, seam_light(t), seam_dark(t));
+    let (light, dark) = (seam_light(t), seam_dark(t));
     canvas(
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, _, window, _| {
             let origin = (bounds.origin.x.as_f32(), bounds.origin.y.as_f32());
             let r = k - MODULE_SEAM;
-            // Gehäuse außerhalb des Bogens: Quadrat ohne Viertelkreis, mit der Deckkraft der Kacheln.
-            let mut outside = vec![(0., 0.), (k, 0.)];
+            // Gehäuse außerhalb des Bogens, unter der Fuge der Leiste, mit der Deckkraft der Kacheln.
+            let mut outside = vec![(0., MODULE_SEAM), (k, MODULE_SEAM)];
             outside.extend(arc(k, r));
             outside.push((0., k));
             let mut b = PathBuilder::fill();
@@ -56,8 +57,6 @@ pub fn view(t: &Theme, a: &Appearance, covering: bool) -> impl IntoElement + use
             if let Ok(path) = b.build() {
                 window.paint_path(path, housing);
             }
-            // Der obere Streifen liegt deckend, wie die Leiste darüber.
-            window.paint_quad(fill(Bounds { origin: bounds.origin, size: size(px(k), px(MODULE_SEAM)) }, panel));
             stroke_arc(window, origin, k, r + 0.5, light);
             stroke_arc(window, origin, k, r + 1.5, dark);
         },

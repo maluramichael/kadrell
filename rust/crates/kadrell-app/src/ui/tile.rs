@@ -226,7 +226,8 @@ fn header(c: &Cell, t: &Theme, a: &Appearance, cx: &App) -> Div {
     let width = c.geo.width / a.scale;
     let layout = tile_look::header_layout(header_in(c, width, cx));
     let s = c.session;
-    let mut row = div().relative().flex_none().w_full().h(px(tile_look::header_height(a.scale))).bg(a.panel_fill(t.surface));
+    // GPUI clips to rectangles only: the header has to round its own background below the corner of the workspace.
+    let mut row = div().relative().flex_none().w_full().h(px(tile_look::header_height(a.scale))).bg(a.panel_fill(t.surface)).rounded_tl(px(c.geo.corner));
     row = row.child(div().absolute().bottom_0().left_0().right_0().child(h_seam(t)));
     row = row.child(div().absolute().left(px(a.s(9.))).top(px(a.s(9.))).child(dot(s, t, a)));
     row = row.child(text_at(a, 24., 5., Some(layout.title_w)).text_size(px(a.s(11.5))).font_weight(FontWeight::BOLD).text_color(t.fg).child(s.title.clone()));
