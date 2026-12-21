@@ -34,6 +34,8 @@ use super::layout::{Id, LayoutMode};
 use super::overlay::{self, backdrop, dialog_frame};
 use super::text_input::{TextInput, TextInputEvent};
 use super::theme;
+use super::tree_icons::type_icon_element;
+use crate::appearance::metrics::STATUS_ICON_SIZE;
 use crate::theme::Theme;
 
 actions!(kadrell_palette, [MoveUp, MoveDown, Confirm, Cancel]);
@@ -330,9 +332,11 @@ impl Palette {
 
     // --- Zeichnen ---
 
-    fn dot(&self, item: &Item, t: &Theme) -> Option<gpui::Div> {
+    /// Symbol of the session in its status color, as in the tree.
+    fn status_icon(&self, item: &Item, t: &Theme) -> Option<gpui::Div> {
         let color = item.status?.color(t);
-        Some(div().flex_none().size(px(8.)).rounded_full().bg(color))
+        let kind = self.snapshot.icon(item.session?)?;
+        Some(div().flex_none().child(type_icon_element(kind, color, STATUS_ICON_SIZE)))
     }
 
     fn label(&self, item: &Item, t: &Theme) -> impl IntoElement + use<> {
@@ -345,7 +349,7 @@ impl Palette {
     }
 
     /// Zeile wie `PaletteRow.drawRow` (Maße relativ zur 44 pt hohen Zeile; der 1,5 pt breite Umriss und der Rand von
-    /// 6/1 pt sind schon abgezogen): Punkt bei y 13, Titel bei y 7, Zusatzzeile bei y 24, rechts Gruppe bei y 8.
+    /// 6/1 pt sind schon abgezogen): Symbol bei y 10, Titel bei y 7, Zusatzzeile bei y 24, rechts Gruppe bei y 8.
     fn row(&self, i: usize, item: &Item, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let on = i == self.selected;
         let text = div()
@@ -370,7 +374,7 @@ impl Palette {
             .rounded(px(6.))
             // Umriss als Overlay innen an der Fläche (`rowHighlight`), ohne Layoutwirkung.
             .when(on, |d| d.bg(t.bg).child(overlay::ring_inside(t.fg, 6., 1.5)))
-            .children(self.dot(item, t).map(|d| d.mt(px(10.5))))
+            .children(self.status_icon(item, t).map(|d| d.mt(px(7.5))))
             .child(text)
             .children(right);
         div()

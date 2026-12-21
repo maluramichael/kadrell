@@ -12,6 +12,7 @@ use kadrell_core::{AgentKind, Group as CoreGroup, Session as CoreSession, Sessio
 use kadrell_term::TerminalPane;
 
 use super::folders;
+use super::tree_icons::{TypeIcon, type_icon};
 use crate::state::AppState;
 use crate::theme::Theme;
 
@@ -100,6 +101,11 @@ fn look_of(s: &CoreSession, state: &AppState) -> SessionLook {
 }
 
 impl Session {
+    /// Symbol of what runs in the session.
+    pub fn type_icon(&self) -> TypeIcon {
+        type_icon(self.is_remote, self.is_shell, self.agent)
+    }
+
     /// Farbe des Statuspunkts samt Shell-Farbe (`Theme.statusColor`).
     pub fn dot_color(&self, t: &Theme) -> Hsla {
         super::tree_rules::status_color(self.status, self.shell_running, t)

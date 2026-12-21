@@ -154,6 +154,22 @@ pub fn codex_at(size: f32, color: Hsla) -> impl IntoElement {
     drawn(size, color, THIN, |l| scaled(codex_strokes(), l, 0.))
 }
 
+/// Claude: a burst of rays around an open center, long and short in turn.
+fn claude_strokes() -> Vec<Stroke> {
+    const RAYS: usize = 10;
+    (0..RAYS)
+        .map(|i| {
+            let (sin, cos) = (i as f32 / RAYS as f32 * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2).sin_cos();
+            let far = if i % 2 == 0 { 6.6 } else { 5.6 };
+            open(&[(8. + 1.2 * cos, 8. + 1.2 * sin), (8. + far * cos, 8. + far * sin)])
+        })
+        .collect()
+}
+
+pub fn claude_at(size: f32, color: Hsla) -> impl IntoElement {
+    drawn(size, color, THIN, |l| scaled(claude_strokes(), l, 0.))
+}
+
 /// Ordner für die Taste neben dem Pfadfeld.
 pub fn folder(color: Hsla) -> impl IntoElement {
     let outline = closed(vec![(1.5, 4.), (6., 4.), (7.5, 5.5), (14.5, 5.5), (14.5, 12.5), (1.5, 12.5)]);
@@ -232,6 +248,12 @@ mod tests {
         let s = server_strokes();
         assert_eq!(s.iter().filter(|x| x.fill).count(), 2);
         assert_eq!(s.iter().filter(|x| !x.fill).count(), 2);
+    }
+
+    #[test]
+    fn claude_burst_stays_inside_its_canvas() {
+        let (x0, y0, x1, y1) = extent(&claude_strokes());
+        assert!(x0 > 1. && y0 > 1. && x1 < 15. && y1 < 15.);
     }
 
     #[test]

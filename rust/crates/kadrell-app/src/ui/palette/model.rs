@@ -12,6 +12,7 @@ use crate::remote::dialog::Connect;
 use crate::ui::folders::fuzzy;
 use crate::ui::layout::{Id, LayoutMode};
 use crate::ui::model::Status;
+use crate::ui::tree_icons::TypeIcon;
 
 use super::history::HistoryHit;
 
@@ -72,6 +73,7 @@ pub struct SessionRow {
     pub id: Id,
     pub title: String,
     pub status: Status,
+    pub icon: TypeIcon,
     /// Ordner mit `/`, für die Suche.
     pub path: String,
     /// Ordner mit `~`, für die Anzeige.
@@ -104,6 +106,11 @@ pub struct Snapshot {
 impl Snapshot {
     fn all_sessions(&self) -> impl Iterator<Item = (&GroupRow, &SessionRow)> {
         self.groups.iter().flat_map(|g| g.sessions.iter().map(move |s| (g, s)))
+    }
+
+    /// Symbol of the session with this id.
+    pub fn icon(&self, id: Id) -> Option<TypeIcon> {
+        self.all_sessions().find(|(_, s)| s.id == id).map(|(_, s)| s.icon)
     }
 }
 
@@ -443,6 +450,7 @@ mod tests {
             id: (g, s),
             title: title.into(),
             status,
+            icon: TypeIcon::Claude,
             path: path.into(),
             short: path.replace("C:/dev", "~"),
             has_pane: true,

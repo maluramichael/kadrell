@@ -11,7 +11,7 @@ use super::groups::rows::DragGhost;
 use super::model::{Group, Session};
 use super::theme;
 use super::instrument::{LABEL_KERN, kerned, kerned_width};
-use super::tile::{IconClick, dot, group_label, text_width};
+use super::tile::{IconClick, group_label, status_icon, text_width};
 use super::tile_edge;
 use super::groups::tool_icons;
 use super::tile_look::{self, Icon};
@@ -172,7 +172,7 @@ pub fn row(c: &RowCell, cx: &App) -> AnyElement {
     if !c.body_below {
         el = el.child(div().absolute().bottom_0().left_0().right_0().child(h_seam(&t)));
     }
-    el = el.child(div().absolute().left(px(a.s(12.))).top(px((c.height - a.s(8.)) / 2.)).child(dot(s, &t, &a)));
+    el = el.child(div().absolute().left(px(a.s(12.))).top(px((c.height - a.s(8.)) / 2.)).child(status_icon(s, &t, &a)));
     let title_color = if c.on || hover { t.fg } else { t.sub };
     let mut title = div()
         .absolute()

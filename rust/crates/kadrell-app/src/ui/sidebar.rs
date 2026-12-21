@@ -23,7 +23,8 @@ use super::layout::Selection;
 use super::model::{Group, Session, Status};
 use super::theme;
 use super::tree_anim::{AnimSnapshot, RowAnim};
-use super::tree_icons::{self, TypeIcon, heart_filled, type_icon, type_icon_element};
+use super::tree_icons::{self, heart_filled, type_icon_element};
+use super::tree_rules::DotShape;
 use super::tree_rules::{self, MONO_ADVANCE};
 use super::tree_toolbar::{Spot, group_toolbar, session_toolbar};
 use crate::Shell;
@@ -319,34 +320,32 @@ fn new_badge(status: Status, height: f32, t: &Theme, a: &Appearance) -> impl Int
         .child(trd!("neu"))
 }
 
-/// Statuspunkt; arbeitende Sessions bekommen den atmenden Punkt (Warten und Fehler behalten den Punkt), auch fertige
-/// mit noch laufendem Kommando. Mit „Unterscheiden ohne Farbe“ trägt die Form den Status.
-/// Die Kachel (`tile.rs`) zeigt denselben Punkt.
-pub(crate) fn status_dot(session: &Session, t: &Theme, a: &Appearance) -> gpui::AnyElement {
-    status_dot_with(session, None, t, a)
+/// Status indicator of a session: the symbol of its agent (or terminal, server) in the status color. Working sessions
+/// breathe, also finished ones with a command still running. Tile headers and stack rows show the same.
+pub(crate) fn status_icon(session: &Session, t: &Theme, a: &Appearance) -> gpui::AnyElement {
+    status_icon_with(session, None, t, a)
 }
 
-/// Wie `status_dot`, mit `flash` (Stärke des Weiß beim Statuswechsel, `dotColor`).
-fn status_dot_with(session: &Session, flash: Option<f32>, t: &Theme, a: &Appearance) -> gpui::AnyElement {
+/// Like `status_icon`, with `flash` (amount of white when the status changes).
+fn status_icon_with(session: &Session, flash: Option<f32>, t: &Theme, a: &Appearance) -> gpui::AnyElement {
+    let kind = session.type_icon();
+    let size = a.s(metrics::STATUS_ICON_SIZE);
+    // The symbol is centered on the old dot and sticks out on all sides, so titles keep their position.
+    let slot = div().relative().flex_none().size(px(size)).m(px(a.s((metrics::DOT_SIZE - metrics::STATUS_ICON_SIZE) / 2.)));
     if let Some(color) = session.activity_color(t) {
-        return div().flex_none().child(breathing::breathing_dot(color, a.s(metrics::DOT_SIZE), a.s(breathing::GLOW_RADIUS))).into_any_element();
+        return slot.child(breathing::breathing_icon(color, size, a.s(breathing::GLOW_RADIUS), move |c| type_icon_element(kind, c, size))).into_any_element();
     }
     let base = session.dot_color(t);
     let color = flash.map_or(base, |amount| tree_rules::flash_color(base, amount));
     let shape = tree_rules::dot_shape(session.status, a11y::differentiate_without_color());
-    tree_icons::status_dot(shape, color, t.pill_text_on(color), a.s(metrics::DOT_SIZE), a.scale).into_any_element()
+    slot.child(type_icon_element(kind, color, size)).children(status_badge(shape, color, t, a)).into_any_element()
 }
 
-/// Typ-Symbol hinter dem Punkt: gedämpft, bei Hover oder Auswahl `fg`.
-fn type_symbol(kind: TypeIcon, selected: bool, host: &str, n: usize, t: &Theme, a: &Appearance) -> impl IntoElement + use<> {
-    let size = a.s(12.);
-    let hot = type_icon_element(kind, t.fg, size);
-    if selected {
-        return div().flex_none().mr(px(a.s(5.))).child(hot).into_any_element();
-    }
-    let group = host.to_string();
-    let over = div().absolute().top_0().left_0().opacity(0.).group_hover(group, |s| s.opacity(1.)).child(hot);
-    div().id(("type", n)).relative().flex_none().mr(px(a.s(5.))).child(type_icon_element(kind, t.muted, size)).child(over).into_any_element()
+/// "Differentiate without color": the shape of the status as a badge at the lower right of the symbol.
+fn status_badge(shape: DotShape, color: Hsla, t: &Theme, a: &Appearance) -> Option<Div> {
+    let dot = || tree_icons::status_dot(shape, color, t.pill_text_on(color), a.s(metrics::DOT_SIZE), a.scale);
+    let cutout = || div().absolute().right(px(a.s(-3.))).bottom(px(a.s(-3.))).p(px(a.s(1.))).rounded_full().bg(t.bg);
+    (shape != DotShape::Disc).then(|| cutout().child(dot()))
 }
 
 /// Titel der Session, ohne Gruppierung mit „projekt › “ in Gruppenfarbe davor.
@@ -450,15 +449,13 @@ fn session_face(session: &Session, row: &SessionRow, host: &str, n: usize, t: &T
     let session_row = a.rows().session_row;
     let bright = selected || focused || session.is_new;
     let title_color = if bright { t.fg } else { t.sub };
-    let kind = type_icon(session.is_remote, session.is_shell, session.agent);
     let head_h = session_row - 2. * (inset_y + OUTLINE);
     let mut head = div()
         .flex()
         .items_center()
         .w_full()
         .h(px(a.s(head_h)))
-        .child(div().flex_none().mr(px(a.s(6.))).child(status_dot_with(session, row.anim.flash, t, a)))
-        .children(kind.map(|k| type_symbol(k, selected, host, n, t, a)))
+        .child(div().flex_none().mr(px(a.s(6.))).child(status_icon_with(session, row.anim.flash, t, a)))
         .child(session_title(session, title_color, host, n, t));
     if session.is_new {
         head = head.child(new_badge(session.status, pill_height(inset_y, a), t, a));

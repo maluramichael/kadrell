@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.1.0 (2026-12-21)
+
+- Änderung: Statuspunkt und Symbol sind eins. Jede Session zeigt in Baum, Kachel und Suche das Symbol von Claude, Codex, Pi oder Terminal in der Farbe ihres Status.
+
 ## 2.0.1 (2026-12-21)
 
 - Fix: Mit Hintergrundbild bleibt zwischen Baum und Kacheln kein heller Strich mehr offen, auch nicht an den Seitenleisten der Extensions.

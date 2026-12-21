@@ -75,6 +75,8 @@ pub const ROW_INSET: (f32, f32) = (6., 1.);
 /// Statuspunkt: Mitte 16 pt vom linken Rand, Sessions sind nicht eingerückt (`dotRect`).
 pub const DOT_X: f32 = 12.;
 pub const DOT_SIZE: f32 = 8.;
+/// The symbol that shows the status, centered on the place of the dot.
+pub const STATUS_ICON_SIZE: f32 = 14.;
 /// Linke Kante von Titel und Nachrichtenzeile einer Session ohne Typ-Symbol.
 pub const SESSION_TEXT_X: f32 = 26.;
 /// Linke Kante des Gruppen-Labels und der Pfadzeile.

@@ -22,7 +22,7 @@ Terminal tabs and a plain tmux session both work until you have eight, ten, twel
 
 Kadrell keeps them all in a single window:
 
-- **A tree, not a flat tab bar.** Sessions are grouped by project folder, each with a status dot, runtime and a "new" mark for sessions that finished or started waiting while you were looking elsewhere.
+- **A tree, not a flat tab bar.** Sessions are grouped by project folder, each with the symbol of its agent in the status color, runtime and a "new" mark for sessions that finished or started waiting while you were looking elsewhere.
 - **Tiling layouts like i3 and bspwm, not a rigid grid.** Grid, stack, main + column, spiral, i3-style free split and niri-style scrolling columns. Split lines are draggable; the split belongs to the layout, not the individual session.
 - **tmux shortcuts, not a new set of habits.** Focus, swap, zoom, sync, rename: the defaults follow tmux and every shortcut is rebindable. If tmux is in your muscle memory, there is nothing new to learn.
 - **Everything local.** No server to run, no account to create, nothing sent anywhere. Kadrell launches and holds the Claude processes itself.
@@ -36,9 +36,9 @@ Kadrell keeps them all in a single window:
 ## Features
 
 - **Claude Code, Codex and Pi.** Pick the agent when you start a session. Model, effort and start mode have defaults in the settings.
-- **Project tree with status.** Group per project folder, sessions underneath with a status dot (working, waiting, done, error, disconnected), runtime and a "new" mark for unseen finished or waiting sessions.
+- **Project tree with status.** Group per project folder, sessions underneath with the symbol of what runs in them (Claude, Codex, Pi or a terminal), colored by status (working, waiting, done, error, disconnected), runtime and a "new" mark for unseen finished or waiting sessions.
 - **Grid, stack and zoom, plus more layouts.** Grid, stack, main + column, spiral (each tile halves the rest, like bspwm), free (i3-style splits set per tile) and scrolling (niri-style fixed-width columns). Draggable split lines, or move them with keyboard arrows.
-- **Status count in status colors.** The bar shows how many sessions are working, waiting, done, in error and disconnected, each in its status dot color, with the total behind it.
+- **Status count in status colors.** The bar shows how many sessions are working, waiting, done, in error and disconnected, each in its status color, with the total behind it.
 - **Usage and quota display with a plan gauge.** The 5-hour and 7-day Claude usage sit in the bar. The 7-day value is shown against a plan pace for the current hour of the week: green while you are below it, yellow just before, red once you are over.
 - **Pulsing blue dot for background commands.** If a background command is still running in a session while Claude is already waiting again, its dot pulses blue instead of sitting still, in the tree, the tile bar and the stack view.
 - **Disconnect all finished at once.** A button in the bar disconnects every finished session in one go; the tiles stay, a click resumes the conversation. Finished sessions can also auto-disconnect after an adjustable delay.
@@ -51,7 +51,7 @@ Kadrell keeps them all in a single window:
 - **Remote sessions.** ⌘⇧N connects over ssh to a host from your ssh config and attaches to its tmux, in the same interface as local sessions.
 - **Profiles.** `--profile <name>` starts a second instance with its own sessions, groups and settings; `--profile tmp` is a throwaway profile for testing.
 - **Command-line control.** A `kadrell` command drives the running app over a Unix socket, tmux-style: `kadrell ls`, `new`, `send`, `capture`, `select`, `layout` and more.
-- **Keyboard-first and accessible.** The tree is fully keyboard-operable and a real outline for VoiceOver; status dots add a shape under "differentiate without color" and animations respect "reduce motion".
+- **Keyboard-first and accessible.** The tree is fully keyboard-operable and a real outline for VoiceOver; status symbols add a shape under "differentiate without color" and animations respect "reduce motion".
 
 ## Install
 

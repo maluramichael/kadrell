@@ -1,5 +1,5 @@
-//! Gezeichnete Bausteine der Baumzeilen in der Größe, die `SidebarRenderer` ihnen gibt: Statuspunkt in allen Formen
-//! (`Icons.statusDot`), Favoritenherz 12 x 12, Typ-Symbole Server, Computer und Pi (`Icons.server/computer/pi`).
+//! Drawn parts of the tree rows: the type symbol of a session in its status color (Claude, Codex, Pi, terminal, server),
+//! the status shapes for "differentiate without color" and the favorite heart.
 //! Alle Maße kommen in Punkten schon mit der UI-Größe multipliziert.
 
 use gpui::{BorderStyle, Bounds, Hsla, IntoElement, Pixels, Styled, canvas, fill, point, px, quad, size};
@@ -55,35 +55,37 @@ pub fn heart_filled(color: Hsla, size: f32) -> impl IntoElement {
     tool_icons::heart_at(size, color, true)
 }
 
-/// Typ der Session für das Symbol hinter dem Punkt.
+/// What runs in a session. Its symbol, in the status color, is the status indicator.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TypeIcon {
     Server,
     Computer,
+    Claude,
     Pi,
     Codex,
 }
 
-/// Reihenfolge wie `drawTypeIcon`: Remote vor Shell vor Pi und Codex, Claude hat kein Symbol.
-pub fn type_icon(remote: bool, shell: bool, agent: AgentKind) -> Option<TypeIcon> {
+/// Remote before terminal before agent: what runs behind ssh is unknown.
+pub fn type_icon(remote: bool, shell: bool, agent: AgentKind) -> TypeIcon {
     if remote {
-        Some(TypeIcon::Server)
+        TypeIcon::Server
     } else if shell {
-        Some(TypeIcon::Computer)
+        TypeIcon::Computer
     } else {
         match agent {
-            AgentKind::Pi => Some(TypeIcon::Pi),
-            AgentKind::Codex => Some(TypeIcon::Codex),
-            AgentKind::Claude => None,
+            AgentKind::Pi => TypeIcon::Pi,
+            AgentKind::Codex => TypeIcon::Codex,
+            AgentKind::Claude => TypeIcon::Claude,
         }
     }
 }
 
-/// Das Typ-Symbol, 12 x 12 Punkte mit UI-Größe.
+/// The type symbol in an area of `size` x `size`.
 pub fn type_icon_element(kind: TypeIcon, color: Hsla, size: f32) -> gpui::AnyElement {
     match kind {
         TypeIcon::Server => tool_icons::server_at(size, color).into_any_element(),
         TypeIcon::Computer => tool_icons::computer_at(size, color).into_any_element(),
+        TypeIcon::Claude => tool_icons::claude_at(size, color).into_any_element(),
         TypeIcon::Pi => tool_icons::pi_at(size, color).into_any_element(),
         TypeIcon::Codex => tool_icons::codex_at(size, color).into_any_element(),
     }
@@ -93,13 +95,12 @@ pub fn type_icon_element(kind: TypeIcon, color: Hsla, size: f32) -> gpui::AnyEle
 mod tests {
     use super::*;
 
-    /// `drawTypeIcon`: Server vor Computer vor Pi.
     #[test]
-    fn type_icon_order_is_remote_shell_pi() {
-        assert_eq!(type_icon(true, true, AgentKind::Pi), Some(TypeIcon::Server));
-        assert_eq!(type_icon(false, true, AgentKind::Pi), Some(TypeIcon::Computer));
-        assert_eq!(type_icon(false, false, AgentKind::Pi), Some(TypeIcon::Pi));
-        assert_eq!(type_icon(false, false, AgentKind::Codex), Some(TypeIcon::Codex));
-        assert_eq!(type_icon(false, false, AgentKind::Claude), None);
+    fn type_icon_order_is_remote_shell_agent() {
+        assert_eq!(type_icon(true, true, AgentKind::Pi), TypeIcon::Server);
+        assert_eq!(type_icon(false, true, AgentKind::Pi), TypeIcon::Computer);
+        assert_eq!(type_icon(false, false, AgentKind::Pi), TypeIcon::Pi);
+        assert_eq!(type_icon(false, false, AgentKind::Codex), TypeIcon::Codex);
+        assert_eq!(type_icon(false, false, AgentKind::Claude), TypeIcon::Claude);
     }
 }

@@ -1,37 +1,38 @@
-//! Atmender Arbeitspunkt (`UI/BreathingDots.swift`): ein Punkt in der Arbeitsfarbe, der langsam atmet (Größe, Deckkraft
-//! und ein weicher Schein, Zyklus 2,8 s, sanft ein- und ausschwingend). Die Phase hängt an der Uhr, nicht am Erscheinen,
-//! damit viele arbeitende Sessions als ruhige Fläche wirken statt als Flackern. Bei „Bewegung reduzieren“ steht der Punkt
-//! still, voll und mit festem Schein, die Form unterscheidet ihn weiter vom Statuspunkt.
+//! Atmendes Symbol einer arbeitenden Session: es atmet langsam in der Arbeitsfarbe (Deckkraft und ein weicher Schein,
+//! Zyklus 2,8 s, sanft ein- und ausschwingend). Die Phase hängt an der Uhr, nicht am Erscheinen, damit viele arbeitende
+//! Sessions als ruhige Fläche wirken statt als Flackern. Bei „Bewegung reduzieren“ steht das Symbol still, voll und mit
+//! festem Schein, der es weiter vom ruhigen Symbol unterscheidet.
 //!
 //! Dazu der Randwechsel der Kachel: der Rahmen blendet bei Fokuswechsel in 120 ms über statt zu springen
 //! (`CellView.viewWillDraw`).
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gpui::{Animation, AnimationExt, BoxShadow, Hsla, IntoElement, ParentElement, Styled, div, point, px};
+use gpui::{Animation, AnimationExt, AnyElement, BoxShadow, Hsla, IntoElement, ParentElement, Styled, div, point, px};
 
 /// Ein Atemzug: einatmen und ausatmen, je die Hälfte (Sekunden).
 pub const PERIOD: f64 = 2.8;
-/// Weicher Schein um den Punkt, in logischen Punkten vor der UI-Größe.
+/// Weicher Schein hinter dem Symbol, in logischen Punkten vor der UI-Größe.
 pub const GLOW_RADIUS: f32 = 3.;
+/// Deckkraft des Scheins bei voller Stärke.
+const HALO: f32 = 0.5;
 /// Dauer des Rahmenwechsels einer Kachel.
 pub const BORDER_FADE: Duration = Duration::from_millis(120);
 
-/// Zustand eines Punkts: Größe (1 = wie der Statuspunkt), Deckkraft und Stärke des Scheins.
+/// Zustand eines Symbols: Deckkraft und Stärke des Scheins.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
-    pub scale: f32,
     pub opacity: f32,
     pub glow: f32,
 }
 
 impl Pose {
-    /// Ausgeatmet, der ruhigste Punkt des Zyklus.
-    pub const EXHALED: Pose = Pose { scale: 0.86, opacity: 0.75, glow: 0.1 };
-    /// Eingeatmet: volle Größe wie der Statuspunkt, Schein am stärksten.
-    pub const INHALED: Pose = Pose { scale: 1., opacity: 1., glow: 0.75 };
+    /// Ausgeatmet, der ruhigste Moment des Zyklus.
+    pub const EXHALED: Pose = Pose { opacity: 0.75, glow: 0.1 };
+    /// Eingeatmet: volle Deckkraft, Schein am stärksten.
+    pub const INHALED: Pose = Pose { opacity: 1., glow: 0.75 };
     /// „Bewegung reduzieren“: steht still, voll, mit festem Schein.
-    pub const STILL: Pose = Pose { scale: 1., opacity: 1., glow: 0.55 };
+    pub const STILL: Pose = Pose { opacity: 1., glow: 0.55 };
 }
 
 /// Zustand zum Zeitpunkt `t` (Sekunden), wie die Animation ihn zeigt: sanft ein- und ausschwingend
@@ -41,7 +42,7 @@ pub fn pose_at(t: f64) -> Pose {
     let half = if phase < 0.5 { phase * 2. } else { 2. - phase * 2. };
     let p = (half * half * (3. - 2. * half)) as f32;
     let (a, b) = (Pose::INHALED, Pose::EXHALED);
-    Pose { scale: a.scale + (b.scale - a.scale) * p, opacity: a.opacity + (b.opacity - a.opacity) * p, glow: a.glow + (b.glow - a.glow) * p }
+    Pose { opacity: a.opacity + (b.opacity - a.opacity) * p, glow: a.glow + (b.glow - a.glow) * p }
 }
 
 /// Pose für die Uhrzeit `t` (Sekunden seit der Epoche) bei gegebener Einstellung „Bewegung reduzieren“.
@@ -97,35 +98,33 @@ fn system_reduce_motion() -> bool {
     false
 }
 
-/// Der atmende Punkt als Element: `diameter` und `glow` schon mit der UI-Größe multipliziert. Er zeichnet sich selbst
-/// und bittet bei jedem Bild um das nächste, solange er sichtbar ist; es braucht kein Neuzeichnen der Ansicht.
-pub fn breathing_dot(color: Hsla, diameter: f32, glow: f32) -> impl IntoElement {
-    let extra = glow.ceil().max(0.);
-    let frame = div().flex().items_center().justify_center().flex_none().size(px(diameter + 2. * extra)).m(px(-extra));
-    let still = reduce_motion();
-    if still {
-        return frame.child(dot(color, diameter, glow, Pose::STILL)).into_any_element();
+/// The breathing symbol: `draw` paints it in the color of the current pose. `size` and `glow` already include the UI size.
+/// It asks for the next frame itself as long as it is visible.
+pub fn breathing_icon(color: Hsla, size: f32, glow: f32, draw: impl Fn(Hsla) -> AnyElement + 'static) -> AnyElement {
+    let frame = div().relative().flex_none().size(px(size));
+    let posed = move |pose: Pose| [halo(color, size, glow, pose).into_any_element(), draw(faded(color, pose.opacity))];
+    if reduce_motion() {
+        return frame.children(posed(Pose::STILL)).into_any_element();
     }
-    // Die Animation liefert nur den Takt der Bilder; die Phase kommt aus der Uhr, damit alle Punkte im Gleichschritt atmen.
-    // Der Schein ist ein weicher Schatten (`shadowRadius` der Ebene in `BreathingDots.swift`).
+    // Die Animation liefert nur den Takt der Bilder; die Phase kommt aus der Uhr, damit alle Symbole im Gleichschritt atmen.
     let cycle = Animation::new(Duration::from_secs_f64(PERIOD)).repeat();
-    frame
-        .with_animation("breathing-dot", cycle, move |el, _| {
-            el.child(dot(color, diameter, glow, pose_for(wall_clock(), false)))
-        })
-        .into_any_element()
+    frame.with_animation("breathing-icon", cycle, move |el, _| el.children(posed(pose_for(wall_clock(), false)))).into_any_element()
 }
 
-/// Der Punkt in einer Pose: Größe und Deckkraft, dazu der Schein als Schatten ohne Versatz.
-fn dot(color: Hsla, diameter: f32, glow: f32, pose: Pose) -> gpui::Div {
+fn faded(color: Hsla, amount: f32) -> Hsla {
+    Hsla { a: color.a * amount, ..color }
+}
+
+/// Soft light behind the symbol: the shadow of an empty disc half its size, faint so that the strokes stay readable.
+fn halo(color: Hsla, size: f32, glow: f32, pose: Pose) -> gpui::Div {
     let shadow = BoxShadow {
-        color: Hsla { a: color.a * pose.glow * pose.opacity, ..color },
+        color: faded(color, pose.glow * HALO),
         offset: point(px(0.), px(0.)),
-        blur_radius: px(glow * pose.scale),
+        blur_radius: px(glow),
         spread_radius: px(0.),
         inset: false,
     };
-    div().size(px(diameter * pose.scale)).flex_none().rounded_full().bg(Hsla { a: color.a * pose.opacity, ..color }).shadow(vec![shadow])
+    div().absolute().top(px(size / 4.)).left(px(size / 4.)).size(px(size / 2.)).rounded_full().shadow(vec![shadow])
 }
 
 #[cfg(test)]
@@ -138,24 +137,23 @@ mod tests {
         const { assert!(PERIOD >= 2.5 && PERIOD <= 3.) };
     }
 
-    /// `testBreathIsShallow`: Deckkraft bleibt hoch, der Punkt wird nie viel kleiner als der Statuspunkt.
+    /// `testBreathIsShallow`: Deckkraft bleibt hoch.
     #[test]
     fn breath_is_shallow() {
-        const { assert!(Pose::EXHALED.opacity >= 0.7 && Pose::EXHALED.scale >= 0.8) };
-        assert_eq!(Pose::INHALED.scale, 1.);
+        const { assert!(Pose::EXHALED.opacity >= 0.7) };
+        assert_eq!(Pose::INHALED.opacity, 1.);
         assert_eq!(pose_at(0.), Pose::INHALED);
         let mid = pose_at(PERIOD / 2.);
-        assert!((mid.scale - Pose::EXHALED.scale).abs() < 1e-3);
         assert!((mid.opacity - Pose::EXHALED.opacity).abs() < 1e-3);
         assert!((mid.glow - Pose::EXHALED.glow).abs() < 1e-3);
     }
 
-    /// Alle Punkte atmen im selben Takt: die Phase hängt nur an der Uhr, ein Vielfaches der Periode ist eingeatmet.
+    /// Alle Symbole atmen im selben Takt: die Phase hängt nur an der Uhr, ein Vielfaches der Periode ist eingeatmet.
     #[test]
     fn phase_follows_the_clock() {
         for k in [0., 1., 7., 1_000_000.] {
             let p = pose_at(k * PERIOD);
-            assert!((p.scale - 1.).abs() < 1e-4, "bei {k} Perioden: {p:?}");
+            assert!((p.opacity - 1.).abs() < 1e-4, "bei {k} Perioden: {p:?}");
         }
         let (a, b) = (pose_at(1.234), pose_at(1.234 + 5. * PERIOD));
         assert!((a.opacity - b.opacity).abs() < 1e-4);
@@ -164,11 +162,11 @@ mod tests {
     #[test]
     fn pose_swings_smoothly_and_symmetrically() {
         let quarter = pose_at(PERIOD / 4.);
-        assert!(quarter.scale < 1. && quarter.scale > Pose::EXHALED.scale);
+        assert!(quarter.opacity < 1. && quarter.opacity > Pose::EXHALED.opacity);
         let back = pose_at(PERIOD * 3. / 4.);
-        assert!((quarter.scale - back.scale).abs() < 1e-4, "aus- und einatmen spiegeln sich");
+        assert!((quarter.opacity - back.opacity).abs() < 1e-4, "aus- und einatmen spiegeln sich");
         // sanft an den Enden: kurz nach dem Beginn kaum Bewegung
-        assert!(pose_at(0.01).scale > 0.999);
+        assert!(pose_at(0.01).opacity > 0.999);
     }
 
     /// `testReduceMotionStandsStillWithGlow`: still, voll, der Schein bleibt.
@@ -178,7 +176,7 @@ mod tests {
             let p = pose_for(t, true);
             assert_eq!(p, Pose::STILL);
             assert_eq!(p.opacity, 1.);
-            assert!(p.glow > 0.3, "Schein bleibt: die Form unterscheidet ihn vom Statuspunkt");
+            assert!(p.glow > 0.3, "Schein bleibt: er unterscheidet es vom ruhigen Symbol");
         }
         assert_ne!(pose_for(1.4, false), Pose::STILL);
     }

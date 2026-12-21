@@ -52,6 +52,7 @@ fn snapshot(groups: &[Group], c: Inputs) -> Snapshot {
                     id: (g, s),
                     title: session.title.clone(),
                     status: session.status,
+                    icon: session.type_icon(),
                     short: folders::short_path(&path, home),
                     path,
                     has_pane: session.pane.is_some(),
