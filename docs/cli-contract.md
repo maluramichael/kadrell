@@ -1,12 +1,12 @@
 # Kadrell-CLI: gemeinsamer Vertrag von Mac und Windows
 
-Die Mac-App (`app/`, Swift) und Kadrell für Windows (`windows/`, Rust) teilen keinen Code, aber diese
-Schnittstelle. Skripte wie start-my-day rufen auf beiden Systemen dieselben Befehle auf und lesen dieselbe
+Seit 2.0.0 ist Kadrell auf dem Mac und unter Windows dieselbe App (`rust/`). Die ältere Windows-Terminal-App
+(`windows/`) teilt mit ihr keinen Code, aber diese Schnittstelle. Skripte wie start-my-day rufen auf beiden Systemen dieselben Befehle auf und lesen dieselbe
 JSON-Ausgabe. Ändert sich hier etwas, ziehen beide Seiten im selben Arbeitsgang nach.
 
-Quellen der Wahrheit: `app/Kadrell/Services/Control.swift` (Befehle, Flags, Meldungen) und
-`app/Kadrell/App/AppDelegate+Control.swift` (Ausführung, `ls`). Die Windows-Terminal-App bildet sie in `windows/src/command.rs`
-und `windows/src/app.rs` nach, die Rust-App (`rust/`) in `rust/crates/kadrell-control`.
+Quelle der Wahrheit: `rust/crates/kadrell-control` (Befehle, Flags, Meldungen, Ausführung, `ls`). Die
+Windows-Terminal-App bildet sie in `windows/src/command.rs` und `windows/src/app.rs` nach. Die Swift-App (`app/`, bis
+1.90.0) hatte dieselben Befehle bis auf `kill-server`, `new --codex` und `hook codex`.
 
 ## Befehle
 
@@ -29,7 +29,7 @@ Exakt geht vor Anfang, mehrdeutig ist ein Fehler. Ohne `-t` gilt die aufrufende 
 Gruppe und Ordner.
 
 Dazu `ssh-hosts [--json]`, `layout grid|main|spiral|custom|scroll|stack`, `zoom [-t s]`, `new --host/--tmux/--pi`
-und `select -a`. Sie gelten in der Mac-App (Swift) und in der Rust-App (`rust/`, Mac und Windows). Die
+und `select -a`. Sie gelten in der App (`rust/`, Mac und Windows). Die
 Windows-Terminal-App (`windows/`) meldet sie als unbekannt.
 
 Codex CLI (Rust-App, Windows und Mac): `new --codex [--model m] [--effort e]` (`--effort` dort auch `ultra`, nicht mit

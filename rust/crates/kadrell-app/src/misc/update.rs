@@ -49,10 +49,13 @@ pub fn is_prerelease(current: &str) -> bool {
     parse_version(current).is_some_and(|(major, _, _)| major == 0)
 }
 
+/// Only the Mac app is published: `latest.json` names a DMG, which is no update for any other system.
+const PUBLISHED: bool = cfg!(target_os = "macos");
+
 /// Eine Prüfung. `allowed` ist die Einstellung `checkForUpdates`: ohne sie bleibt das Netz unberührt und es gibt kein
 /// Update. `Ok(None)`: aktuell. `Err`: Netz oder Antwort unbrauchbar (der Aufrufer behält den bisherigen Stand).
 pub fn check(client: &dyn HttpClient, allowed: bool, current: &str) -> Result<Option<UpdateManifest>, String> {
-    if !allowed || is_prerelease(current) {
+    if !PUBLISHED || !allowed || is_prerelease(current) {
         return Ok(None);
     }
     let request = HttpRequest { method: Method::Get, url: MANIFEST_URL.into(), headers: Vec::new(), body: None, timeout: Duration::from_secs(15) };

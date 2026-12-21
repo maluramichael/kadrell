@@ -2,7 +2,11 @@
 
 Ziel: eine Codebasis für macOS und Windows, gleiches Design und gleiches Verhalten wie die Swift-App
 (`app/Kadrell`), GPUI-Oberfläche, eingebettete Terminals. Grundlage: `docs/rust-plattform-plan.md` und der bestandene
-Spike `spike/gpui`. Nichts davon geht nach `master`, kein Release, keine Version bumpen, bis Michael es freigibt.
+Spike `spike/gpui`.
+
+Done: released as 2.0.0 on 2026-12-21, the app now lives on `master` and has taken the place of the Swift app. On the Mac
+it uses the identifier and the data of the Swift app (`de.malura.kadrell`). What follows is the log of the port, for
+current rules see `CLAUDE.md` and `rust/README.md`.
 
 ## Regeln für alle Agenten
 

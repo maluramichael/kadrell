@@ -2,7 +2,7 @@
 
 Diese Datei ist die vollständige Referenz zum Schreiben einer Kadrell-Extension. Wer eine Extension schreiben soll,
 liest das hier und muss nichts im Code suchen. API-Stand: `apiVersion` 1. Quelle der Wahrheit bleibt
-`app/Kadrell/Extensions/Host/prelude.lua`; ändert sich dort etwas, diese Datei nachziehen.
+`rust/crates/kadrell-ext/lua/prelude.lua`; ändert sich dort etwas, diese Datei nachziehen.
 
 ## Ablage und Manifest
 

@@ -4,69 +4,42 @@ Thanks for taking the time to contribute. This guide covers the build setup, the
 
 ## Before you build a feature
 
-Kadrell has a deliberate scope: keep all of a user's parallel Claude Code sessions visible and usable in one window, for people with many simultaneous sessions across projects. It is keyboard-first, needs no second tool beside it, and follows tmux habits rather than inventing its own. If an idea does not fit that, please open an issue and ask before building it. The positioning is spelled out in `CLAUDE.md`.
+Kadrell has a deliberate scope: keep all of a user's parallel agent sessions (Claude Code, Codex, Pi) visible and usable in one window, for people with many simultaneous sessions across projects. It is keyboard-first, needs no second tool beside it, and follows tmux habits rather than inventing its own. If an idea does not fit that, please open an issue and ask before building it. The positioning is spelled out in `CLAUDE.md`.
 
 ## Build setup
 
-Kadrell is a Swift 6 / AppKit app for macOS 15 and newer, on Apple Silicon and Intel.
-
-Requirements:
-
-- macOS 15 or newer
-- Xcode 16
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
-
-The Xcode project is generated from `app/project.yml`; the `.xcodeproj` is gitignored, so generate it first. The only third-party dependency is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), which Swift Package Manager resolves automatically.
+Kadrell is a Rust workspace in `rust/`, one code base for macOS 15 and newer (Apple Silicon) and Windows. [rustup](https://rustup.rs) installs the toolchain pinned in `rust/rust-toolchain.toml` on its own.
 
 ```bash
-cd app
-xcodegen generate
-xcodebuild -project Kadrell.xcodeproj -scheme Kadrell -configuration Debug \
-  -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation build
-open build/Build/Products/Debug/Kadrell.app
+cd rust
+cargo build -p kadrell -p kadrell-app --features gpui-pre-platform/runtime_shaders
+tools/bundle-mac.sh
 ```
 
 When testing against a running build, always use a fresh throwaway profile so you never touch your own Kadrell data:
 
 ```bash
-open -n build/Build/Products/Debug/Kadrell.app --args --profile tmp
+open -n target/bundle/Kadrell.app --args --profile tmp
 ```
 
-## Run the tests
-
-Run the test suite before opening a pull request:
-
-```bash
-cd app
-xcodebuild -project Kadrell.xcodeproj -scheme Kadrell -configuration Debug \
-  -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation test
-```
+The Windows build and an overview of the crates are in [rust/README.md](rust/README.md). The Swift app in `app/` ended with version 1.90 and takes no changes.
 
 ## Code quality
 
-Every change has to meet these before it is ready:
+Every change has to pass these in `rust/` before it is ready (on macOS add `--features gpui-pre-platform/runtime_shaders`):
 
-- **Clean build.** No new compiler warnings. The only accepted exception is the toolchain note `appintentsmetadataprocessor: Metadata extraction skipped`, which is not from project code.
-- **Low complexity.** [lizard](https://github.com/terryyin/lizard) must stay clean, cyclomatic complexity 15 or lower:
-
-  ```bash
-  cd app && uv tool run lizard Kadrell -w
-  ```
-
-  This must print nothing. When a function grows too branchy, split it into small named functions instead of adding more branches, and reuse the existing services and helpers rather than duplicating logic.
+- `cargo clippy --workspace --all-targets -- -D warnings`
+- `cargo test --workspace`
+- `uv tool run lizard crates -l rust -C 15 -w` must not report anything new. When a function grows too branchy, split it into small named functions instead of adding more branches, and reuse the existing helpers rather than duplicating logic.
 
 ## Bilingual user text
 
-Kadrell is German and English, switchable in settings without a restart. Every user-facing string has to exist in both languages:
-
-- New AppKit user text uses `String(localized: "…", bundle: Bundle.app)`. Without `bundle:` it stays in the start language when switching, and `LocalizationTests` will fail.
-- SwiftUI dialogs inherit the language over `\.locale`, so `Text("…")` is enough there.
-- Add both German and English in the same change to `app/Kadrell/Localization/Localizable.xcstrings`.
+Kadrell is German and English, switchable in settings without a restart. Every user-facing string has to exist in both languages. The German text is the key in the code (`trd!("…")`), the translations are in `rust/crates/kadrell-i18n/locales/{de,en}/extra.ftl` with an entry in `src/extra.rs`. Tests fail if one is missing.
 
 ## Commits, changelog and version
 
 - User-visible changes go at the top of `CHANGELOG.md` under `## Unreleased` (create the section if it is missing), newest first. One line per change, written for a normal user, prefixed with `Feature:`, `Fix:`, `Änderung:` (change) or `Entfernt:` (removed). Pure internals (refactors, tests, docs) are not listed.
-- Bump the version with `python3 tools/bump-version.py <patch|minor|major>`: `patch` for small bug fixes, `minor` for new features or several noticeable changes, `major` for something large or breaking. The script sets the version in `app/project.yml` and `app/Kadrell/Info.plist` and turns `## Unreleased` into the version heading. Commit those files along with your change.
+- Bump the version with `python3 tools/bump-version.py <patch|minor|major>`: `patch` for small bug fixes, `minor` for new features or several noticeable changes, `major` for something large or breaking. The script sets the version in `rust/` and `windows/` and turns `## Unreleased` into the version heading. Commit those files along with your change.
 - Do not add a co-author trailer to commits.
 
 ## Pull requests

@@ -6,9 +6,9 @@
 [![Join the Discord](https://malura.de/assets/badge/discord.svg)](https://malura.de/go/discord?ref=kadrell)
 <!-- links:end -->
 
-**Every Claude Code session in one window, kept visible and usable.**
+**Every Claude Code and Codex session in one window, kept visible and usable.**
 
-Kadrell is a native macOS app for people who run a lot of Claude Code sessions at once across several projects. A tree on the left groups sessions by project with a status dot each; the terminals sit on the right in a grid, stack or zoom. No server, no account, no tracking. Kadrell starts `claude` itself as a child process.
+Kadrell is a macOS app for people who run a lot of Claude Code, Codex or Pi sessions at once across several projects. A tree on the left groups sessions by project with a status dot each; the terminals sit on the right in a grid, stack or zoom. No server, no account, no tracking. Kadrell starts the agents itself as child processes. It is written in Rust and shares its code with a Windows version that has no download yet.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform: macOS 15+](https://img.shields.io/badge/Platform-macOS%2015%2B-lightgrey.svg)](https://kadrell.malura.de)
@@ -35,6 +35,7 @@ Kadrell keeps them all in a single window:
 
 ## Features
 
+- **Claude Code, Codex and Pi.** Pick the agent when you start a session. Model, effort and start mode have defaults in the settings.
 - **Project tree with status.** Group per project folder, sessions underneath with a status dot (working, waiting, done, error, disconnected), runtime and a "new" mark for unseen finished or waiting sessions.
 - **Grid, stack and zoom, plus more layouts.** Grid, stack, main + column, spiral (each tile halves the rest, like bspwm), free (i3-style splits set per tile) and scrolling (niri-style fixed-width columns). Draggable split lines, or move them with keyboard arrows.
 - **Status count in status colors.** The bar shows how many sessions are working, waiting, done, in error and disconnected, each in its status dot color, with the total behind it.
@@ -56,7 +57,7 @@ Kadrell keeps them all in a single window:
 
 ### Download the DMG
 
-Grab the signed, notarized build from [kadrell.malura.de/download/Kadrell.dmg](https://kadrell.malura.de/download/Kadrell.dmg) and drag Kadrell into Applications. It needs macOS 15 or newer and runs on Apple Silicon and Intel. Older builds stay available at [kadrell.malura.de/download/](https://kadrell.malura.de/download/).
+Grab the signed, notarized build from [kadrell.malura.de/download/Kadrell.dmg](https://kadrell.malura.de/download/Kadrell.dmg) and drag Kadrell into Applications. It needs macOS 15 or newer and runs on Apple Silicon. Older builds stay available at [kadrell.malura.de/download/](https://kadrell.malura.de/download/).
 
 ### Homebrew
 
@@ -68,19 +69,16 @@ Same DMG, installed into Applications. Kadrell updates itself, so `brew upgrade`
 
 ### Build from source
 
-Kadrell is a Swift 6 / AppKit app. The Xcode project is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen) from `app/project.yml` (the `.xcodeproj` is gitignored). The only third-party dependency is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), which Swift Package Manager resolves automatically.
-
-Requirements: macOS 15, Xcode 16, XcodeGen (`brew install xcodegen`).
+Requirements: macOS 15 and [rustup](https://rustup.rs), which installs the pinned toolchain on its own.
 
 ```bash
-cd app
-xcodegen generate
-xcodebuild -project Kadrell.xcodeproj -scheme Kadrell -configuration Debug \
-  -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation build
-open build/Build/Products/Debug/Kadrell.app
+cd rust
+cargo build -p kadrell -p kadrell-app --features gpui-pre-platform/runtime_shaders
+tools/bundle-mac.sh
+open target/bundle/Kadrell.app
 ```
 
-Run the tests with `xcodebuild ... test`. Complexity is kept in check with [lizard](https://github.com/terryyin/lizard) (CCN 15 or lower): `cd app && uv tool run lizard Kadrell -w` should print nothing. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full setup.
+Structure, tests and the Windows build are described in [rust/README.md](rust/README.md) and [CONTRIBUTING.md](CONTRIBUTING.md). The native Swift app up to version 1.90 is still in `app/`, but is no longer developed.
 
 ## Keyboard shortcuts
 
@@ -113,11 +111,11 @@ Defaults follow tmux and are rebindable in settings (⌘,).
 
 ## Privacy
 
-Kadrell has no server, no account and no tracking. It runs entirely on your machine and holds the Claude processes locally. See the [privacy statement](https://kadrell.malura.de/datenschutz.html).
+Kadrell has no server, no account and no tracking. It runs entirely on your machine and holds the agent processes locally. See the [privacy statement](https://kadrell.malura.de/datenschutz.html).
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the build setup, the code quality rules (clean build, lizard, bilingual user text) and the commit and changelog conventions. Please also read the [Code of Conduct](CODE_OF_CONDUCT.md).
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the build setup, the code quality rules (clippy, tests, lizard, bilingual user text) and the commit and changelog conventions. Please also read the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License and attribution
 

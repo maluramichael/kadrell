@@ -1,106 +1,94 @@
 # Kadrell
 
-Mac-App, Aufbau und Build: `app/README.md`. Windows-Version (Rust, Terminal-App): `windows/README.md`.
+The app is the Rust workspace in `rust/` (GPUI), one code base for macOS and Windows. Structure and build: `rust/README.md`.
 
-## Mac und Windows
+- `app/`: the native Mac app (Swift) up to 1.90.0, replaced by `rust/` in 2.0.0. Frozen: no features, no fixes, no
+  version bumps. `rust/` still uses its `Info.plist`, entitlements, icon and string catalogs, so do not delete it.
+- `windows/`: the older terminal app for Windows (`windows/README.md`). It shares only the contract below with `rust/`.
 
-Beide Seiten teilen keinen Code, nur den Vertrag in `docs/cli-contract.md` (Befehle, Flags, Meldungen,
-`ls --json` laut `docs/contract/ls.json`). Ändert sich ein `kadrell`-Befehl oder die `ls`-Ausgabe auf einer Seite,
-im selben Arbeitsgang die andere und den Vertrag nachziehen. Die Mac-App baut nur auf dem Mac, der Windows-Teil
-nur unter Windows: Was sich auf dem aktuellen Rechner nicht bauen und testen lässt, nicht anfassen. Für den
-Windows-Teil gelten dieselben Qualitätsregeln: `cargo clippy --all-targets -- -D warnings` und `cargo test` in
-`windows/` ohne Fehler.
+## CLI contract
 
-## Positionierung (für Agenten, vor Feature-Entscheidungen lesen)
+`docs/cli-contract.md` (commands, flags, messages, `ls --json` as in `docs/contract/ls.json`) is what scripts rely on.
+If a `kadrell` command or the `ls` output changes, update the contract in the same change. Do not touch code you cannot
+build and test on the current machine: `cfg(windows)` parts and `windows/` only on Windows, `cfg(target_os = "macos")`
+parts only on a Mac.
 
-Kadrell hält alle parallel laufenden Claude-Code-Sessions eines Nutzers in einem Fenster sichtbar und bedienbar,
-für Leute mit sehr vielen gleichzeitigen Sessions über mehrere Projekte. Nicht-Ziele: keine zoombare Karte (das
-war der verworfene erste Entwurf), kein eigener Daemon oder Server, keine App-Store-Sandbox
-(würde Claude Code den Zugriff auf Projektordner und Schlüsselbund nehmen). Maßstab für neue Features: komplett
-tastaturbedienbar, kein zweites Tool neben Kadrell (weitere Fenster derselben Instanz sind ok), Bedienung folgt tmux-Gewohnheiten statt eigener
-Erfindungen. Passt ein Vorschlag da nicht rein, erst nachfragen statt bauen.
+## Positioning (for agents, read before feature decisions)
 
-## Lua-Extensions schreiben
+Kadrell keeps all agent sessions a user runs in parallel (Claude Code, Codex, Pi) visible and usable in one window, for
+people with very many sessions at the same time across several projects. Non-goals: no zoomable map (that was the
+discarded first draft), no daemon or server of its own, no App Store sandbox (it would take the agents' access to
+project folders and keychain). Yardstick for new features: fully usable by keyboard, no second tool beside Kadrell (more
+windows of the same instance are fine), handling follows tmux habits instead of inventions. If a proposal does not fit,
+ask before building.
 
-Soll eine Lua-Extension entstehen oder geändert werden, zuerst `docs/lua-extension-api.md` lesen: vollständige API
-(apiVersion 1), Panel-Baum, harte Regeln und ein Gerüst. Nicht im Code danach suchen. Quelle der Wahrheit bleibt
-`app/Kadrell/Extensions/Host/prelude.lua`; ändert sich dort die API, die Doku im selben Arbeitsgang nachziehen.
+## Writing Lua extensions
 
-## Changelog und Version bei jedem Commit/Merge
+To write or change a Lua extension, read `docs/lua-extension-api.md` first: complete API (apiVersion 1), panel tree, hard
+rules and a skeleton. Do not search the code for it. The source of truth is `rust/crates/kadrell-ext/lua/prelude.lua`; if
+the API changes there, update the doc in the same change.
 
-1. Nutzersichtbare Änderungen oben in `CHANGELOG.md` unter `## Unreleased` eintragen (Abschnitt anlegen,
-   falls er fehlt). Neueste Einträge immer oben.
-   - Eine Zeile pro Änderung, für normale Nutzer geschrieben: `- Feature: Sidebar kann jetzt maximal 900 px breit sein.`
-   - Präfixe: `Feature:`, `Fix:`, `Änderung:`, `Entfernt:`.
-   - Kein Code, keine Dateinamen, keine Klassen. Reine Interna (Refactor, Tests, Doku) nicht eintragen.
-2. Selbst entscheiden, wie groß der Sprung ist, dann `python3 tools/bump-version.py <teil>` (unter Windows
-   `uv run --no-project python tools/bump-version.py <teil>`, dort gibt es kein `python3`):
-   - `patch`: nur kleine Bugfixes.
-   - `minor`: neue Features oder mehrere spürbare Änderungen, nichts bricht.
-   - `major`: etwas richtig Großes oder Brechendes (Bedienung grundlegend anders, Daten/Einstellungen inkompatibel).
-3. Das Skript setzt die Version in `app/project.yml`, `app/Kadrell/Info.plist`, `windows/Cargo.toml` und
-   `windows/Cargo.lock` und macht aus `## Unreleased` die Versionsüberschrift. Die fünf Dateien mit committen.
+## Changelog and version with every commit or merge
 
-Die Version steht in der App unter Einstellungen (⌘,) und im About (F1).
+1. Add user-visible changes to `CHANGELOG.md` below `## Unreleased` (create the section if missing), newest first.
+   - One line per change, in German (the app shows the file), written for normal users:
+     `- Feature: Sidebar kann jetzt maximal 900 px breit sein.`
+   - Prefixes: `Feature:`, `Fix:`, `Änderung:`, `Entfernt:`.
+   - No code, file names or classes. Leave out internals (refactoring, tests, docs).
+2. Decide on the size of the step, then run `python3 tools/bump-version.py <part>` (on Windows
+   `uv run --no-project python tools/bump-version.py <part>`, there is no `python3`):
+   - `patch`: only small bug fixes.
+   - `minor`: new features or several noticeable changes, nothing breaks.
+   - `major`: something really big or breaking (handling fundamentally different, data or settings incompatible).
+3. The script sets the version in `rust/` and `windows/` (`Cargo.toml` and `Cargo.lock`) and turns `## Unreleased` into the
+   version heading. Commit these files along with the change.
 
-## Codequalität: keine Warnungen, Komplexität niedrig
+The app shows the version in the settings (⌘,) and in About.
 
-- Jede Änderung baut ohne eigene Compiler-Warnungen (Clean Build). Einzige Ausnahme ist der Toolchain-Hinweis
-  `appintentsmetadataprocessor: Metadata extraction skipped`, der kommt nicht aus unserem Code.
-- `lizard` bleibt ohne Warnungen (CCN ≤ 15): `cd app && uv tool run lizard Kadrell -w` muss leer sein.
-- Wird eine Funktion zu verzweigt, in kleine benannte Funktionen zerlegen, statt Zweige anzuhängen. Vorhandene
-  Services und Helfer wiederverwenden, keine Logik duplizieren.
-- Vor dem Commit beides prüfen, genau wie die Tests.
+## Code quality: no warnings, low complexity
 
-## Overlays folgen der Fenstergröße
+In `rust/`, before every commit (on a Mac without the Metal toolchain append
+`--features gpui-pre-platform/runtime_shaders`):
 
-Jedes Overlay (Dialog, Palette, künftige Panels) passt Größe und Lage sofort an, wenn sein Fenster die Größe ändert
-oder verschoben wird. Dafür immer auf `ChildPanel` aufbauen (`follow(_:)` setzt den Rahmen, SwiftUI-Dialoge über
-`SheetPresenter.present` und `OverlayPanel`), feste Dialogbreiten mit `overlayWidth(_:)` statt `frame(width:)`
-setzen, nie einen Rahmen nur beim Öffnen berechnen. Abgesichert in `OverlayFollowsWindowTests`.
+- `cargo clippy --workspace --all-targets -- -D warnings` without findings.
+- `cargo test --workspace` without failures.
+- `uv tool run lizard crates -l rust -C 15 -w` reports nothing new. If a function gets too many branches, split it into
+  small named functions. Reuse existing helpers, do not duplicate logic.
+- `gpui-pre` turns on `serde_json/preserve_order` for the whole workspace: never rely on a sorted `serde_json::Map`.
 
-## Zweisprachig: jeder Nutzertext über das Bundle der eingestellten Sprache
+## Bilingual: every user text through `kadrell-i18n`
 
-Kadrell ist deutsch und englisch, umschaltbar in den Einstellungen ohne Neustart (ein Neustart würde alle
-Claude-Prozesse mitnehmen). Deshalb:
+Kadrell is German and English, switchable in the settings without a restart (a restart would end all sessions).
 
-- Jeder neue Nutzertext in AppKit: `String(localized: "…", bundle: Bundle.app)`. Ohne `bundle:` bleibt er beim
-  Umschalten in der Startsprache stehen; `LocalizationTests` schlägt dann fehl.
-- SwiftUI-Dialoge erben die Sprache über `\.locale` (siehe `OverlayPanel`), dort genügt `Text("…")`.
-- Deutsch und Englisch gehören im selben Arbeitsgang in `app/Kadrell/Localization/Localizable.xcstrings`.
-- Texte, die beim Erzeugen gebaut werden (Palette), müssen beim Sprachwechsel neu entstehen, siehe `applyAppearance`.
+- The German source text is the key: `trd!("…")`, `de!("…")`, `tx`. Add new texts in both languages in the same change:
+  `rust/crates/kadrell-i18n/locales/{de,en}/extra.ftl` and `src/extra.rs` (sorted). Tests fail if one is missing.
+- `kadrell.ftl` and `catalog.rs` are generated from the string catalogs in `app/`, do not edit them by hand.
 
-## Testen an der laufenden App: immer ein frisches Profil
+## Testing with the running app: always a fresh profile
 
-Das eigene Kadrell (Standardprofil) nie beenden, neu starten oder dessen Daten anfassen. Zum Testen den Debug-Build
-selbst starten, immer mit frischem Temp-Profil:
+Never quit or restart the user's own Kadrell (default profile), never touch its data. Start your own build for testing,
+always with a throwaway profile:
 
 ```bash
-open -n app/build/Build/Products/Debug/Kadrell.app --args --profile tmp
+open -n rust/target/bundle/Kadrell.app --args --profile tmp
 ```
 
-- `tmp` legt Sessions, Gruppen, Socket und Lock in `$TMPDIR/kadrell-tmp-<pid>/`, übernimmt die Einstellungen des
-  Standardprofils (ohne Auswahl) und löscht beim Beenden alles wieder. Keine Hintergrund-Sessions übernehmen.
-- Fernsteuern über den Socket des Profils: `KADRELL_SOCKET=$TMPDIR/kadrell-tmp-<pid>/kadrell.sock app/build/Build/Products/Debug/Kadrell.app/Contents/MacOS/Kadrell ls`.
-- Beenden nur die eigene Testinstanz: `kill -TERM <pid>` (pid aus `/bin/ps -axo pid=,args= | grep "profile tmp"`).
-- Benannte Profile (`--profile <name>`) bleiben unter `~/Library/Application Support/de.malura.kadrell/profiles/<name>/`
-  liegen, zum Testen deshalb nicht verwenden.
-- Reste abgestürzter oder beendeter Temp-Profile (plist, Temp-Ordner) räumt jeder Start weg, nichts von Hand löschen.
-- Für Sichtprüfungen einen temporären Render-Test schreiben und im Temp-Profil laufen lassen, damit er die eigenen
-  Einstellungen nicht anfasst: `TEST_RUNNER_KADRELL_PROFILE=tmp xcodebuild … test -only-testing:KadrellTests/<Test>`.
+- `tmp` keeps sessions, groups, socket and lock in `$TMPDIR/kadrell-rust-tmp-<pid>/`, takes over the settings of the
+  default profile (without the selection) and deletes everything on quit. Do not adopt background sessions.
+- Control it over the socket of the profile, otherwise the command reaches the user's own Kadrell:
+  `KADRELL_SOCKET=$TMPDIR/kadrell-rust-tmp-<pid>/kadrell.sock rust/target/bundle/Kadrell.app/Contents/MacOS/Kadrell ls`.
+- Quit only your own instance, by its pid and never by name: `kill -TERM <pid>` (pid from
+  `/bin/ps -axo pid=,args= | grep "<worktree>/rust/target.*profile tmp"`).
+- Named profiles (`--profile <name>`) stay below `~/Library/Application Support/de.malura.kadrell/profiles/<name>/`, so do
+  not use them for testing. Every start cleans up what crashed throwaway profiles left behind.
+- Open dialogs for screenshots without input: `KADRELL_DEV_OVERLAY=settings|stats|help|palette|…`, for the settings
+  also `KADRELL_DEV_SETTINGS_TAB=1..6`. GPUI does not repaint covered windows.
 
-### Parallel an mehreren Features arbeiten
-
-Weil jedes Temp-Profil eigene Sessions, Einstellungen, Socket und Lock hat, können beliebig viele Sessions gleichzeitig
-an verschiedenen Features arbeiten und testen, ohne sich oder das eigene Kadrell zu stören:
-
-1. Jede Session arbeitet in ihrem eigenen Worktree und baut dort (`app/build` liegt pro Worktree getrennt).
-2. Jede startet ihren eigenen Build mit `--profile tmp`, bekommt damit ein eigenes Profil und findet ihre Instanz über
-   die pid ihres Build-Pfads (`/bin/ps -axo pid=,args= | grep "<worktree>/app/build.*profile tmp"`).
-3. Nur die eigene Instanz beenden, nie per Name (`pkill Kadrell` trifft alle Profile).
+Several sessions can work at the same time: each in its own worktree with its own `rust/target` and its own `tmp` profile.
 
 ## Release
 
-Vertrieb per Developer ID und Notarisierung, Download über https://kadrell.malura.de, bewusst nicht über den Mac
-App Store (die Sandbox würde `claude` als Kindprozess den Zugriff auf `~/.claude`, Projektordner und Schlüsselbund
-nehmen). Die genauen Release-Schritte stehen im privaten Runbook und laufen nur lokal auf dem Mac.
+Distributed with Developer ID and notarization, download at https://kadrell.malura.de, deliberately not through the Mac
+App Store (the sandbox would take the agents' access to `~/.claude`, project folders and keychain). `tools/release.sh`
+builds, signs, notarizes and uploads the Mac app. The exact steps are in the private runbook and only run on the Mac.
+There is no published Windows build yet (`rust/tools/installer-windows.sh` builds the installer).

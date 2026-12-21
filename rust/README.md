@@ -1,0 +1,58 @@
+# Kadrell
+
+One code base for macOS and Windows: Rust, [GPUI](https://www.gpui.rs) for the interface, embedded terminals. On the left
+a tree of groups and sessions, on the right the selected sessions as tiles. Every tile runs its agent (Claude Code, Codex
+or Pi) or a shell as a child process in a PTY. No daemon: when Kadrell quits, the processes end, and the next start
+resumes the shown sessions with their history.
+
+## Build on macOS
+
+Needs macOS 15 and the Rust toolchain from `rust-toolchain.toml` (rustup installs it on its own).
+
+```bash
+cd rust
+cargo build -p kadrell -p kadrell-app --features gpui-pre-platform/runtime_shaders
+tools/bundle-mac.sh                                            # target/bundle/Kadrell.app, ad-hoc signed
+open -n target/bundle/Kadrell.app --args --profile tmp         # throwaway profile
+```
+
+`runtime_shaders` compiles the Metal shaders at start. Leave it out if Xcode's Metal toolchain is installed.
+
+## Build on Windows
+
+```powershell
+cd rust
+cargo build -p kadrell
+target\debug\kadrell.exe --profile tmp
+```
+
+`tools/installer-windows.sh` builds the installer (Inno Setup 6), `tools/install-windows.sh` updates an existing installation.
+
+## Crates
+
+| Crate | Content |
+| --- | --- |
+| `kadrell` | binary: app, command line (`kadrell <command>`) and the helper process of the extensions (`ext-host`) |
+| `kadrell-app` | interface (GPUI) and the wiring of all other crates |
+| `kadrell-core` | model and storage: groups, sessions, settings, profiles, shortcuts |
+| `kadrell-control` | control channel: commands, protocol, server and client (`docs/cli-contract.md`) |
+| `kadrell-claude` | agents: start arguments, hooks, status, transcripts, history, folder index, git, ssh |
+| `kadrell-accounts` | accounts, usage, statistics, keychain or Credential Manager |
+| `kadrell-models` | local models (Ollama, llama.cpp) |
+| `kadrell-ext` | Lua extensions: host process, protocol, manifest, catalog |
+| `kadrell-term` | terminal tile |
+| `kadrell-tray` | menu bar or tray icon, notifications, badge, sounds |
+| `kadrell-i18n` | German and English texts (Fluent) |
+
+## Data
+
+| | macOS | Windows |
+| --- | --- | --- |
+| Default profile | `~/Library/Application Support/de.malura.kadrell` | `%APPDATA%\KadrellRust` |
+| Throwaway profile | `$TMPDIR/kadrell-rust-tmp-<pid>` | `%TEMP%\kadrell-rust-tmp-<pid>` |
+
+On the Mac this is the folder of the native app up to 1.90, with the same file formats and keychain entries. The first
+start takes its settings from `UserDefaults` into `settings.json` (`kadrell-core/src/swift_import.rs`). The old settings
+stay untouched.
+
+`PLAN.md` is the log of the port from Swift.

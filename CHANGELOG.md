@@ -2,6 +2,13 @@
 
 Neueste Version oben.
 
+## 2.0.0 (2026-12-21)
+
+- Änderung: Kadrell ist neu gebaut. Dieselbe App läuft jetzt auf dem Mac und unter Windows (dort noch ohne Download), Aussehen und Bedienung bleiben gleich. Sessions, Gruppen, Konten und Einstellungen übernimmt sie beim ersten Start.
+- Feature: Codex läuft als dritter Agent neben Claude und Pi. „Starten mit“ in „Neue Session“ bietet es an, sobald Codex installiert ist, in Skripten geht `kadrell new --codex`. Modell, Effort und Startmodus stehen in den Einstellungen unter Agenten.
+- Feature: Die Einstellungen sind in sechs Tabs aufgeteilt: Allgemein, Agenten, Konten, Darstellung, Lokale Modelle und Tastenkürzel. 1 bis 6, ←/→ oder Strg+Tab wechselt, `/` sucht über alle Tabs.
+- Feature: `kadrell kill-server` beendet Kadrell samt allen Sessions von der Kommandozeile aus, wie bei tmux.
+
 ## 1.90.0 (2026-12-04)
 
 - Feature: Die Limit-Charts der Statistik zeigen den Tagesplan als rote Stufenlinie: wie viel vom 7-Tage-Limit man an jedem Tag seit dem Reset bei gleichmäßiger Nutzung verbraucht haben dürfte (14 %, 28 %, … 100 %).

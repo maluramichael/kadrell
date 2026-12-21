@@ -11,3 +11,4 @@ refactor-analyse.md
 booster-report.html
 tools/deploy.local.env
 windows/target/
+.tmp/

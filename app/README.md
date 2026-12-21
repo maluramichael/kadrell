@@ -1,4 +1,7 @@
-# Kadrell
+# Kadrell, native Mac app up to 1.90 (no longer developed)
+
+Since 2.0.0 the app is built from `rust/`, see `rust/README.md`. This folder stays as a reference. The Rust build still
+uses `Info.plist`, the entitlements, the icon and the string catalogs from here.
 
 Native macOS-App (AppKit, Swift 6) für Claude-Code-Sessions: links ein Baum Gruppe › Session, rechts die
 ausgewählten Sessions als Terminals im Grid oder als Stack (i3-Akkordeon).

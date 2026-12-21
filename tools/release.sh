@@ -1,5 +1,5 @@
 #!/bin/bash
-# Release ohne App Store: Archiv (Release, Hardened Runtime) -> Export mit Developer ID ->
+# Release ohne App Store: Rust-App (`rust/`) bauen -> Bündel mit Developer ID und Hardened Runtime ->
 # gestaltetes DMG (tools/dmg) -> Notarisierung bei Apple -> Staple -> Upload nach kadrell.malura.de/download/ -> Cask im Homebrew-Tap.
 #
 # Einmalig vorher (interaktiv, macht Michael):
@@ -16,7 +16,8 @@
 set -euo pipefail
 unset CDPATH   # sonst gibt cd den Pfad aus und SCRIPT_DIR hat zwei Zeilen
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-cd "$(dirname "$0")/../app"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$REPO_DIR/rust"
 
 UPLOAD=1; FORCE=0
 for a in "$@"; do case "$a" in --no-upload) UPLOAD=0;; --force) FORCE=1;; esac; done
@@ -28,8 +29,9 @@ DEPLOY_HOST="${TARGET%%:*}"; DEPLOY_PATH="${TARGET#*:}"
 if [ "$UPLOAD" = 1 ] && [ -z "$TARGET" ]; then
   echo "FEHLER: KADRELL_DEPLOY_TARGET nicht gesetzt (tools/deploy.local.env oder Umgebung). Mit --no-upload nur lokal bauen." >&2; exit 1
 fi
-OUT=build-release
-VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Kadrell/Info.plist)
+OUT=target/dist
+VERSION=$(awk '/^\[workspace.package\]/{p=1;next} /^\[/{p=0} p && /^version[[:space:]]*=/{gsub(/"/,"",$3); print $3; exit}' Cargo.toml)
+[ -n "$VERSION" ] || { echo "FEHLER: keine Version in rust/Cargo.toml." >&2; exit 1; }
 DMG="$OUT/Kadrell-$VERSION.dmg"
 
 security find-identity -v -p codesigning | grep -q "Developer ID Application" \
@@ -43,22 +45,20 @@ if [ "$UPLOAD" = 1 ] && [ "$FORCE" = 0 ] && ssh "$DEPLOY_HOST" "test -s $DEPLOY_
 fi
 
 rm -rf "$OUT"; mkdir -p "$OUT"
-/opt/homebrew/bin/xcodegen generate >/dev/null
 
-echo "==> Archiv $VERSION"
-# Hardened Runtime und Entitlements nur hier, nicht in project.yml: Debug-Builds bleiben unverändert.
-xcodebuild -project Kadrell.xcodeproj -scheme Kadrell -configuration Release \
-  -archivePath "$OUT/Kadrell.xcarchive" -derivedDataPath "$OUT/DerivedData" \
-  -skipPackagePluginValidation -skipMacroValidation \
-  ENABLE_HARDENED_RUNTIME=YES CODE_SIGN_ENTITLEMENTS=Kadrell/Kadrell.entitlements \
-  archive | grep -E "error|warning: .*sign|ARCHIVE" || true
-[ -d "$OUT/Kadrell.xcarchive/Products/Applications/Kadrell.app" ] || { echo "FEHLER: Archiv fehlt." >&2; exit 1; }
+echo "==> Build $VERSION"
+# runtime_shaders: Metal-Shader zur Laufzeit übersetzen, Xcode bringt den Metal-Compiler nicht mehr mit.
+# Pfade des Rechners gehören nicht ins veröffentlichte Binary.
+export MACOSX_DEPLOYMENT_TARGET=15.0
+export RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$REPO_DIR=/kadrell"
+export CFLAGS="-ffile-prefix-map=$HOME=/home"
+cargo build --release --locked --target-dir target/release-build -p kadrell -p kadrell-app --features gpui-pre-platform/runtime_shaders
+BINARY=target/release-build/release/kadrell
+if grep -aqF "$HOME" "$BINARY"; then echo "FEHLER: Pfade aus $HOME stehen im Binary." >&2; exit 1; fi
 
-echo "==> Export mit Developer ID"
-xcodebuild -exportArchive -archivePath "$OUT/Kadrell.xcarchive" \
-  -exportOptionsPlist ExportOptions.plist -exportPath "$OUT/export" | grep -E "error|EXPORT" || true
+echo "==> Bündel mit Developer ID"
+tools/bundle-mac.sh --binary "$BINARY" --out "$OUT/export" --sign "Developer ID Application"
 APP="$OUT/export/Kadrell.app"
-[ -d "$APP" ] || { echo "FEHLER: Export fehlt." >&2; exit 1; }
 codesign --verify --deep --strict "$APP"
 codesign -d --entitlements - "$APP" 2>/dev/null | grep -q audio-input || { echo "FEHLER: Mikrofon-Entitlement fehlt." >&2; exit 1; }
 
@@ -69,7 +69,7 @@ BG_DIR=$(mktemp -d)
 swift "$SCRIPT_DIR/dmg/background.swift" "$VERSION" "$BG_DIR/background.png" 1
 swift "$SCRIPT_DIR/dmg/background.swift" "$VERSION" "$BG_DIR/background@2x.png" 2
 uv tool run --from dmgbuild==1.6.7 dmgbuild -s "$SCRIPT_DIR/dmg/settings.py" -D app="$APP" \
-  -D background="$BG_DIR/background.png" -D icon=Kadrell/Resources/Kadrell.icns "Kadrell $VERSION" "$DMG"
+  -D background="$BG_DIR/background.png" -D icon="$REPO_DIR/app/Kadrell/Resources/Kadrell.icns" "Kadrell $VERSION" "$DMG"
 rm -rf "$BG_DIR"
 codesign --sign "Developer ID Application" --timestamp "$DMG"
 
@@ -78,7 +78,7 @@ xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait
 xcrun stapler staple "$DMG"
 spctl -a -t open --context context:primary-signature -v "$DMG" 2>&1 | tail -1
 
-echo "==> Manifest (Update-Prüfung der App, siehe UpdateChecker.swift)"
+echo "==> Manifest (Update-Prüfung der App, siehe rust/crates/kadrell-app/src/misc/update.rs)"
 SHA256_FILE="$DMG.sha256"
 SHA=$(shasum -a 256 "$DMG" | awk '{print $1}')
 echo "$SHA" > "$SHA256_FILE"
