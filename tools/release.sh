@@ -69,7 +69,7 @@ BG_DIR=$(mktemp -d)
 swift "$SCRIPT_DIR/dmg/background.swift" "$VERSION" "$BG_DIR/background.png" 1
 swift "$SCRIPT_DIR/dmg/background.swift" "$VERSION" "$BG_DIR/background@2x.png" 2
 uv tool run --from dmgbuild==1.6.7 dmgbuild -s "$SCRIPT_DIR/dmg/settings.py" -D app="$APP" \
-  -D background="$BG_DIR/background.png" -D icon="$REPO_DIR/app/Kadrell/Resources/Kadrell.icns" "Kadrell $VERSION" "$DMG"
+  -D background="$BG_DIR/background.png" -D icon="$REPO_DIR/rust/assets/macos/Kadrell.icns" "Kadrell $VERSION" "$DMG"
 rm -rf "$BG_DIR"
 codesign --sign "Developer ID Application" --timestamp "$DMG"
 

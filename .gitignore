@@ -1,8 +1,5 @@
 .DS_Store
 .playwright-mcp/
-app/*.xcodeproj
-app/build/
-DerivedData/
 app/build-release/
 .claude/worktrees/
 graphify-out/

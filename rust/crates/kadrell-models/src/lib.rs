@@ -1,6 +1,6 @@
 //! Lokale Modelle für Kadrell, ohne Oberfläche: Ollama (laufender Dienst) und llama.cpp (`llama-server`, bei Bedarf
-//! als Kindprozess von Kadrell im Router-Modus gestartet, endet mit Kadrell). Portiert aus
-//! `app/Kadrell/Services/LocalModels` (Swift ist die Quelle der Wahrheit), die Swift-Tests laufen als Unit-Tests mit.
+//! als Kindprozess von Kadrell im Router-Modus gestartet, endet mit Kadrell). Portiert aus der
+//! früheren Swift-App (bis 1.90), die Swift-Tests laufen als Unit-Tests mit.
 //!
 //! Modelle gibt es für drei Funktionen: Schnellstart, Pi-Sessions und Sessiontitel (`settings::Feature`). HTTP steckt
 //! hinter dem Trait [`http::Http`], Tests laufen mit einer Attrappe und laden oder löschen nie ein echtes Modell.

@@ -5,7 +5,7 @@ Seit 2.0.0 ist Kadrell auf dem Mac und unter Windows dieselbe App (`rust/`). Die
 JSON-Ausgabe. Ändert sich hier etwas, ziehen beide Seiten im selben Arbeitsgang nach.
 
 Quelle der Wahrheit: `rust/crates/kadrell-control` (Befehle, Flags, Meldungen, Ausführung, `ls`). Die
-Windows-Terminal-App bildet sie in `windows/src/command.rs` und `windows/src/app.rs` nach. Die Swift-App (`app/`, bis
+Windows-Terminal-App bildet sie in `windows/src/command.rs` und `windows/src/app.rs` nach. Die frühere Swift-App (bis
 1.90.0) hatte dieselben Befehle bis auf `kill-server`, `new --codex` und `hook codex`.
 
 ## Befehle

@@ -5,7 +5,7 @@
  * - Meldet den Status der Session an ihre Kachel (`kadrell status …`), wie die Hooks bei Claude Code.
  *
  * Außerhalb einer Pi-Kachel von Kadrell (ohne `KADRELL_PI`) tut sie nichts. Änderungen hier gehen beim nächsten Start
- * einer Pi-Session verloren, die Quelle liegt im Kadrell-Repo unter `app/Kadrell/Services/Pi/kadrell.ts`.
+ * einer Pi-Session verloren, die Quelle liegt im Kadrell-Repo unter `rust/crates/kadrell-claude/assets/kadrell.ts`.
  */
 import { execFile } from "node:child_process";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

@@ -6,7 +6,7 @@
 # Without options: debug binary `rust/target/debug/kadrell`, output `rust/target/bundle/Kadrell.app`, ad-hoc signature.
 # It does not build: run `cargo build` first (see rust/README.md). tools/release.sh signs with Developer ID.
 #
-# Identifier and executable name are those of the native app up to 1.90 (`app/`): macOS keeps the granted permissions,
+# Identifier and executable name are those of the native app up to 1.90: macOS keeps the granted permissions,
 # and sessions started by the old app still find their `$KADRELL` binary after the bundle has been replaced.
 set -euo pipefail
 unset CDPATH
@@ -16,11 +16,10 @@ EXECUTABLE="Kadrell"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 rust_dir="$(cd "$here/.." && pwd)"
-repo_dir="$(cd "$rust_dir/.." && pwd)"
-plist_template="$repo_dir/app/Kadrell/Info.plist"
-plist_texts="$repo_dir/app/Kadrell/Localization/InfoPlist.xcstrings"
-entitlements="$repo_dir/app/Kadrell/Kadrell.entitlements"
-icon="$repo_dir/app/Kadrell/Resources/Kadrell.icns"
+plist_template="$rust_dir/assets/macos/Info.plist"
+plist_texts="$rust_dir/crates/kadrell-i18n/catalogs/InfoPlist.xcstrings"
+entitlements="$rust_dir/assets/macos/Kadrell.entitlements"
+icon="$rust_dir/assets/macos/Kadrell.icns"
 
 profile="debug"
 binary=""

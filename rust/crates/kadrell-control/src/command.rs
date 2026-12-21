@@ -1,5 +1,5 @@
-//! `kadrell <befehl>`: Befehle, Flags, Hilfetext und Fehlermeldungen wortgleich zur Mac-App
-//! (`app/Kadrell/Services/Control.swift`). Hier nur der reine Teil: parsen, Tastennamen, Hilfetext.
+//! `kadrell <befehl>`: Befehle, Flags, Hilfetext und Fehlermeldungen wie in
+//! `docs/cli-contract.md`. Hier nur der reine Teil: parsen, Tastennamen, Hilfetext.
 //! Auf beiden Systemen gelten alle Befehle (eine Codebasis), dazu `kill-server` von der Windows-Version.
 
 use kadrell_core::targets::TargetError;

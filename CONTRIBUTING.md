@@ -22,7 +22,7 @@ When testing against a running build, always use a fresh throwaway profile so yo
 open -n target/bundle/Kadrell.app --args --profile tmp
 ```
 
-The Windows build and an overview of the crates are in [rust/README.md](rust/README.md). The Swift app in `app/` ended with version 1.90 and takes no changes.
+The Windows build and an overview of the crates are in [rust/README.md](rust/README.md).
 
 ## Code quality
 

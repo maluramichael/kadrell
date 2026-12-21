@@ -1,5 +1,5 @@
 //! Kadrell-Kern: Modell und Speicher ohne Oberfläche. Gruppen, Sessions, Einstellungen, Profile, Kürzel, Zähler und
-//! die Auflösung von Zielen (`-t`), portiert aus der Swift-App (`app/Kadrell`), die Quelle der Wahrheit bleibt.
+//! die Auflösung von Zielen (`-t`), portiert aus der früheren Swift-App (bis 1.90).
 //!
 //! Die Dateien im Profilordner (`sessions.json`, `groups.json`, `closed.json`) haben dasselbe Format wie die der
 //! Mac-App, beide Seiten lesen sich gegenseitig. Kein globaler Zustand: jeder Speicher bekommt seinen Pfad, Zeiten

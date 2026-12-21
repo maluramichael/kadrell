@@ -21,7 +21,7 @@ start-my-day auf Beast braucht im Standardprofil `settings.json` mit `"allowBypa
 Aufbau (`src/`):
 
 - `command.rs`: Befehle parsen, Hilfetext, Tastennamen für `send -k`. Gleiche Flags und Meldungen wie
-  `app/Kadrell/Services/Control.swift`.
+  `rust/crates/kadrell-control/src/command.rs`.
 - `protocol.rs`: Steuerkanal. Eine Zeile JSON hin, eine zurück, Felder wie auf dem Mac. Statt AF_UNIX TCP auf
   127.0.0.1 mit zufälligem Port, Port und Token stehen in `kadrell.endpoint` im Profilordner. `KADRELL_SOCKET`
   zeigt in jeder Kachel auf diese Datei.

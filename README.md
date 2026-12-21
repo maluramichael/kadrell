@@ -78,7 +78,7 @@ tools/bundle-mac.sh
 open target/bundle/Kadrell.app
 ```
 
-Structure, tests and the Windows build are described in [rust/README.md](rust/README.md) and [CONTRIBUTING.md](CONTRIBUTING.md). The native Swift app up to version 1.90 is still in `app/`, but is no longer developed.
+Structure, tests and the Windows build are described in [rust/README.md](rust/README.md) and [CONTRIBUTING.md](CONTRIBUTING.md). The native Swift app up to version 1.90 is in the git history (`app/`, last in commit 8583f49).
 
 ## Keyboard shortcuts
 

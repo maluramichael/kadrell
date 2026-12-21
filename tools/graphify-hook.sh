@@ -2,7 +2,7 @@
 # graphify: rebuild the code knowledge graph (graphify-out/) in the background
 # after a merge or history rewrite lands new commits on disk.
 #
-# `graphify hook install` (see app/README.md) sets up post-commit and
+# `graphify hook install` sets up post-commit and
 # post-checkout hooks natively - those cover the common cases and already do
 # the right thing (worktree guard, detached rebuild, its own per-repo lock).
 # It does NOT install a post-merge hook, and a `git merge`/`git pull` fires

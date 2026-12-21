@@ -1,5 +1,5 @@
-//! Alles, was Kadrell mit Claude Code (und Pi) macht, ohne Oberfläche. Portiert aus `app/Kadrell/Services` (Swift ist die
-//! Quelle der Wahrheit), die Swift-Tests laufen als Unit-Tests mit.
+//! Alles, was Kadrell mit Claude Code (und Pi) macht, ohne Oberfläche. Portiert aus der früheren Swift-App
+//! (bis 1.90), die Swift-Tests laufen als Unit-Tests mit.
 //!
 //! Dieses Crate hängt bewusst nicht von `kadrell-core` ab. Eigene, kleine Ein- und Ausgabetypen stehen stattdessen hier;
 //! die Verdrahtung in Welle 2 bildet sie auf den Kern ab:

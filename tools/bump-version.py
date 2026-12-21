@@ -2,7 +2,7 @@
 """Raises the Kadrell version: bump-version.py patch|minor|major
 
 Sets the version in rust/Cargo.toml (the app for Mac and Windows) and windows/Cargo.toml (terminal app), both with their
-Cargo.lock, and turns "## Unreleased" in CHANGELOG.md into "## x.y.z (date)". The native Mac app in app/ stays at 1.90.0.
+Cargo.lock, and turns "## Unreleased" in CHANGELOG.md into "## x.y.z (date)".
 Reads and writes UTF-8, also on Windows (cp1252 would be the default there).
 """
 import datetime

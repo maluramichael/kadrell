@@ -1,8 +1,8 @@
-"""Wandelt die Xcode-String-Kataloge der Mac-App in Fluent-Dateien für kadrell-i18n um.
+"""Wandelt die Xcode-String-Kataloge in Fluent-Dateien für kadrell-i18n um.
 
 Aufruf (im Repo-Root): uv run --no-project python rust/tools/xcstrings2ftl.py [--check]
 
-Quellen:  app/Kadrell/Localization/Localizable.xcstrings, InfoPlist.xcstrings (Quellsprache de)
+Quellen:  rust/crates/kadrell-i18n/catalogs/Localizable.xcstrings, InfoPlist.xcstrings (Quellsprache de)
 Ausgabe:  rust/crates/kadrell-i18n/locales/{de,en}/kadrell.ftl
           rust/crates/kadrell-i18n/src/catalog.rs (deutscher Schlüssel -> Nachrichten-Id, sortiert)
 
@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-LOC = ROOT / "app/Kadrell/Localization"
+LOC = ROOT / "rust/crates/kadrell-i18n/catalogs"
 OUT = ROOT / "rust/crates/kadrell-i18n"
 LANGS = ["de", "en"]
 PLURAL_ORDER = ["zero", "one", "two", "few", "many", "other"]

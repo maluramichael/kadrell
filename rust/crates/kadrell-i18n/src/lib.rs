@@ -1,7 +1,7 @@
 //! Kadrell-Texte in Deutsch und Englisch, umschaltbar zur Laufzeit (kein Neustart: der würde alle
 //! Claude-Prozesse mitnehmen).
 //!
-//! Quelle der Wahrheit sind die xcstrings der Mac-App. `rust/tools/xcstrings2ftl.py` erzeugt daraus
+//! Quelle der Wahrheit sind die String-Kataloge in `catalogs/` (aus der früheren Swift-App). `rust/tools/xcstrings2ftl.py` erzeugt daraus
 //! `locales/{de,en}/kadrell.ftl` und `src/catalog.rs`; beides ist eingecheckt.
 //!
 //! ```
