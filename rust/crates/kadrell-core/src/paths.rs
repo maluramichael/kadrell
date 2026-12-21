@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 pub struct Paths {
     /// Persönlicher Ordner des Nutzers.
     pub home: PathBuf,
-    /// Standardprofil: macOS `~/Library/Application Support/de.malura.kadrell.rust`, Windows `%APPDATA%\KadrellRust`,
+    /// Standardprofil: macOS `~/Library/Application Support/de.malura.kadrell`, Windows `%APPDATA%\KadrellRust`,
     /// sonst `$XDG_DATA_HOME/kadrell` (nur für Entwicklung und Tests).
     pub app_support: PathBuf,
     /// Ordner für Wegwerfprofile (`kadrell-rust-tmp-<pid>`).
@@ -50,8 +50,12 @@ impl Paths {
 /// Eigener Präfix, damit Aufräumen nie die Wegwerfprofile der Swift-App oder der Windows-TUI trifft.
 pub const TEMP_PREFIX: &str = "kadrell-rust-tmp-";
 
-/// Kennung der Rust-App. Eigene Ordner, Schlüsselbund-Dienste und Caches, solange sie neben der Swift-App
-/// (`de.malura.kadrell`) und der Windows-TUI (`%APPDATA%\Kadrell`) läuft; ein Umzug der Daten kommt bewusst später.
+/// Identifier of the app: folders, keychain services and caches. On the Mac it is the one of the native app up to 1.90,
+/// whose place this app has taken together with its data (see `swift_import`). Elsewhere it stays separate from the
+/// terminal app in `windows/` (`%APPDATA%\Kadrell`).
+#[cfg(target_os = "macos")]
+pub const APP_ID: &str = "de.malura.kadrell";
+#[cfg(not(target_os = "macos"))]
 pub const APP_ID: &str = "de.malura.kadrell.rust";
 
 /// Persönlicher Ordner: unter Windows `USERPROFILE`, sonst `HOME`, notfalls der aktuelle Ordner.
@@ -164,7 +168,7 @@ mod tests {
         let dir = app_support_dir(Path::new("/h"));
         let last = dir.file_name().unwrap().to_string_lossy().to_string();
         if cfg!(target_os = "macos") {
-            assert_eq!(last, "de.malura.kadrell.rust");
+            assert_eq!(last, "de.malura.kadrell");
         } else if cfg!(windows) {
             assert_eq!(last, "KadrellRust");
         } else {

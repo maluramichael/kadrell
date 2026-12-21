@@ -1065,6 +1065,8 @@ teilt-494a75 = SPLIT ↓
 
 tab-vervollstaendigt-o-finder-ordner = Tab completes · ⌘O Finder · drop a folder here
 
+tagesplan = Daily plan
+
 tasten-druecken = Press keys…
 
 tastenkuerzel = Shortcuts

@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const APP_ID: &str = "de.malura.kadrell.rust";
+const APP_ID: &str = "de.malura.kadrell";
 
 /// Eigener Arbeitsordner je Test; beim Verwerfen werden die gestarteten Prozesse (nur diese pids) und der Ordner entfernt.
 struct Sandbox {

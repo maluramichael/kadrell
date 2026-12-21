@@ -29,6 +29,11 @@ pub fn limit_color(kind: LimitKind, t: &Theme) -> Hsla {
     project_color(Some(kind.raw() as usize), t)
 }
 
+/// Color of the daily plan of the 7-day limit.
+pub fn plan_color(t: &Theme) -> Hsla {
+    t.error.opacity(0.85)
+}
+
 /// Farben und Raster, die ein Chart braucht.
 #[derive(Clone)]
 pub struct Style {
@@ -158,6 +163,11 @@ fn paint_limit_card(window: &mut Window, b: Bounds<Pixels>, snap: &StatsSnapshot
     let (w, h) = (b.size.width.as_f32(), b.size.height.as_f32());
     background(window, &b, snap, &[0., 0.5, 1.], style);
     let xy = |p: &LimitPoint| (x_of(p.date, snap, w), y_limit(p.value, h));
+    // Daily plan below the measured values: thin and solid, so it differs from the dashed gaps.
+    for step in &account.ceilings {
+        let y = y_limit(step.value, h);
+        stroke_line(window, &b, &[(x_of(step.start, snap, w), y), (x_of(step.end, snap, w), y)], 1.5, plan_color(&style.theme));
+    }
     // Nicht gemessen: gestrichelt, dünner und blasser, damit die Messwerte vorn bleiben.
     for line in series(&account.bridges, true) {
         if let [a, z] = line.as_slice() {

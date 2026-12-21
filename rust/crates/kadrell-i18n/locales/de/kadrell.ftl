@@ -1042,6 +1042,8 @@ teilt-494a75 = TEILT ↓
 
 tab-vervollstaendigt-o-finder-ordner = Tab vervollständigt · ⌘O Finder · Ordner hineinziehen
 
+tagesplan = Tagesplan
+
 tasten-druecken = Tasten drücken …
 
 tastenkuerzel = Tastenkürzel

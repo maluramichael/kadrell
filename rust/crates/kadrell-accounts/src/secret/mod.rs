@@ -19,7 +19,10 @@ mod windows;
 /// Der Eintrag, den die `claude`-CLI liest.
 pub const LIVE_SERVICE: &str = "Claude Code-credentials";
 /// Die Slots der hinterlegten Konten (`account` ist die Konto-Id).
-/// Eigener Dienst der Rust-App (kadrell-core `APP_ID`), getrennt von den Konten der Swift-App.
+/// Starts with the `APP_ID` of kadrell-core: on the Mac these are the accounts stored by the native app up to 1.90.
+#[cfg(target_os = "macos")]
+pub const STORE_SERVICE: &str = "de.malura.kadrell.account";
+#[cfg(not(target_os = "macos"))]
 pub const STORE_SERVICE: &str = "de.malura.kadrell.rust.account";
 
 pub trait SecretStore: Send + Sync {

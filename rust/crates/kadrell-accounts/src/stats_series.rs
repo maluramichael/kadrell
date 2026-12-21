@@ -12,6 +12,7 @@ use chrono::{
 };
 
 use crate::history::UsageSample;
+use crate::usage::Usage;
 
 const DAY: f64 = 24.0 * 3600.0;
 
@@ -633,6 +634,42 @@ impl LimitStats {
         Self::segmented(&peaks, kind, Self::MIN_GAP.max(3.0 * width))
     }
 
+    /// Daily plan of the 7-day limit as steps, clamped to `[from, now]`: for each day of the window the level an even
+    /// spread would allow ([`Usage::weekly_plan`]). The endpoint only names the next reset, earlier windows lie in
+    /// 7-day steps before it. A stale reset moves forward in 7-day steps.
+    pub fn ceilings(resets: Option<f64>, from: f64, now: f64) -> Vec<PlanStep> {
+        const WEEK: f64 = 7.0 * 86_400.0;
+        let Some(resets) = resets.filter(|r| r.is_finite()) else {
+            return Vec::new();
+        };
+        let next = resets + (((now - resets) / WEEK).floor() + 1.0) * WEEK;
+        let windows = ((next - from) / WEEK).ceil().max(1.0) as i64;
+        (0..windows)
+            .rev()
+            .flat_map(|back| Self::plan_steps(next - back as f64 * WEEK, from, now))
+            .collect()
+    }
+
+    fn plan_steps(end: f64, from: f64, now: f64) -> Vec<PlanStep> {
+        const DAY: f64 = 86_400.0;
+        let plan = Usage {
+            weekly_resets: Some(end),
+            ..Usage::default()
+        };
+        (0..7)
+            .filter_map(|index| {
+                let start = end + f64::from(index - 7) * DAY;
+                let (visible, stop) = (start.max(from), (start + DAY).min(now));
+                let value = plan.weekly_plan(start)?;
+                (visible < stop).then_some(PlanStep {
+                    start: visible,
+                    end: stop,
+                    value,
+                })
+            })
+            .collect()
+    }
+
     fn segmented(peaks: &[(f64, i32)], kind: LimitKind, gap: f64) -> Vec<LimitPoint> {
         let mut segment = 0;
         let mut previous: Option<f64> = None;
@@ -734,6 +771,14 @@ impl LimitStats {
     }
 }
 
+/// One day of the weekly plan: up to this level the 7-day limit may be used.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlanStep {
+    pub start: f64,
+    pub end: f64,
+    pub value: i32,
+}
+
 /// Eine Kachel der Limits. Titel und Detail entstehen in der Oberfläche, weil sie von der Sprache abhängen.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LimitSource {
@@ -743,6 +788,8 @@ pub struct LimitSource {
     pub kinds: Vec<LimitKind>,
     /// Letzter Stand aus dem Konto-Cache: So hat die Kachel gleich einen Punkt, auch vor der ersten neuen Messung.
     pub current: Option<UsageSample>,
+    /// Next 7-day reset from the cache, the daily plan hangs on it. `None`: no plan.
+    pub weekly_resets: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -753,6 +800,8 @@ pub struct AccountLimits {
     pub points: Vec<LimitPoint>,
     /// Gestrichelte Stücke über Lücken und bis an die Ränder, siehe [`LimitStats::bridges`].
     pub bridges: Vec<LimitPoint>,
+    /// Daily plan of the 7-day limit, see [`LimitStats::ceilings`].
+    pub ceilings: Vec<PlanStep>,
 }
 
 impl AccountLimits {
@@ -834,7 +883,12 @@ impl StatsSnapshot {
                 );
                 let points = LimitStats::points(&own, range, now, &source.kinds);
                 let bridges = LimitStats::bridges(&points, &own, range, now, &source.kinds);
+                // A year would be 365 steps of a few pixels each, the plan says nothing there.
+                let planned =
+                    source.kinds.contains(&LimitKind::Weekly) && range != StatsRange::Year;
+                let resets = source.weekly_resets.filter(|_| planned);
                 AccountLimits {
+                    ceilings: LimitStats::ceilings(resets, now - range.span(), now),
                     id: source.id.clone(),
                     title: source.title.clone(),
                     detail: source.detail.clone(),
@@ -1318,6 +1372,7 @@ mod tests {
             detail: String::new(),
             kinds: vec![LimitKind::Weekly],
             current: None,
+            weekly_resets: None,
         };
         let snap = StatsSnapshot::make(
             StatsRange::Day,
@@ -1340,6 +1395,50 @@ mod tests {
             limits.bridges.iter().map(|b| b.date).collect::<Vec<_>>(),
             vec![NOW - StatsRange::Day.span(), NOW]
         );
+    }
+
+    /// From reset minus 7 days one seventh more per day, the steps jump at the time of the reset.
+    #[test]
+    fn ceilings_step_through_the_week() {
+        let resets = NOW + 0.5 * DAY;
+        let steps = LimitStats::ceilings(Some(resets), NOW - 7.0 * DAY, NOW);
+        let values: Vec<i32> = steps.iter().map(|s| s.value).collect();
+        assert_eq!(values, vec![100, 14, 28, 42, 57, 71, 85, 100]);
+        assert_eq!(steps[0].start, NOW - 7.0 * DAY, "clamped to the left edge");
+        assert_eq!(steps[1].start, resets - 7.0 * DAY);
+        assert_eq!(steps[7].end, NOW, "clamped to now");
+    }
+
+    #[test]
+    fn ceilings_advance_a_stale_reset() {
+        let fresh = LimitStats::ceilings(Some(NOW + 0.5 * DAY), NOW - DAY, NOW);
+        let stale = LimitStats::ceilings(Some(NOW - 13.5 * DAY), NOW - DAY, NOW);
+        assert_eq!(stale, fresh);
+        assert_eq!(
+            fresh.iter().map(|s| s.value).collect::<Vec<_>>(),
+            vec![85, 100]
+        );
+    }
+
+    #[test]
+    fn no_ceilings_without_reset_weekly_limit_or_in_a_year() {
+        assert!(LimitStats::ceilings(None, NOW - DAY, NOW).is_empty());
+        let empty = |kind: LimitKind, range: StatsRange| {
+            let source = LimitSource {
+                id: "a".into(),
+                title: "A".into(),
+                detail: String::new(),
+                kinds: vec![kind],
+                current: None,
+                weekly_resets: Some(NOW),
+            };
+            StatsSnapshot::limits(range, NOW, &[], &[source])[0]
+                .ceilings
+                .is_empty()
+        };
+        assert!(empty(LimitKind::Session, StatsRange::Day));
+        assert!(!empty(LimitKind::Weekly, StatsRange::Month));
+        assert!(empty(LimitKind::Weekly, StatsRange::Year));
     }
 
     /// Über ein Jahr fasst ein Punkt viele Messungen zusammen: Die Spitze vor dem Reset bleibt, der kleinere Wert fällt weg.
@@ -1387,6 +1486,7 @@ mod tests {
             detail: String::new(),
             kinds: vec![LimitKind::Weekly],
             current: Some(current),
+            weekly_resets: None,
         };
         let values = |snap: StatsSnapshot| {
             snap.limits[0]

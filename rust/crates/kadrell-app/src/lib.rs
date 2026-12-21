@@ -614,6 +614,7 @@ fn open_state(profile_name: Option<&str>) -> Result<Option<Opened>, String> {
             return Ok(None);
         }
     };
+    profile.take_over_native_settings(&paths).map_err(|e| format!("Einstellungen: {e}"))?;
     kadrell_core::profile::clear_quit_marker(&profile.dir);
     let endpoint = endpoint_path(&profile.dir);
     let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "kadrell".into());

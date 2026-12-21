@@ -146,9 +146,9 @@ impl StatsView {
 
     pub(super) fn limits_section(&self, snap: &Arc<StatsSnapshot>, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let t = theme(cx);
-        let legend = LimitKind::ALL.iter().map(|&k| {
-            div().flex().items_center().gap(px(4.)).child(swatch(draw::limit_color(k, &t))).child(muted(kind_label(k), 11., &t))
-        });
+        let plan = (draw::plan_color(&t), trd!("Tagesplan"));
+        let legend = LimitKind::ALL.iter().map(|&k| (draw::limit_color(k, &t), kind_label(k))).chain([plan]);
+        let legend = legend.map(|(color, label)| div().flex().items_center().gap(px(4.)).child(swatch(color)).child(muted(label, 11., &t)));
         let head = div()
             .flex()
             .items_center()

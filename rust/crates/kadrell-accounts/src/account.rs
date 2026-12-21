@@ -407,6 +407,7 @@ impl AccountService {
                 detail: String::new(),
                 kinds: LimitKind::ALL.to_vec(),
                 current: None,
+                weekly_resets: None,
             }];
         }
         self.state
@@ -422,6 +423,7 @@ impl AccountService {
                     vec![LimitKind::Weekly, LimitKind::Fable]
                 },
                 current: a.usage.as_ref().map(|u| UsageSample::from_cached(&a.id, u)),
+                weekly_resets: a.usage.as_ref().and_then(|u| u.weekly_resets),
             })
             .collect()
     }

@@ -89,9 +89,18 @@ impl Profile {
         std::fs::create_dir_all(&dir)?;
         let profile = Profile { name: name.map(str::to_string), dir, temporary, pid };
         if temporary {
-            Settings::load(&paths.default_profile_dir().join(SETTINGS_FILE)).for_temp_profile().save(&profile.settings_path())?;
+            default_settings(paths).for_temp_profile().save(&profile.settings_path())?;
         }
         Ok(profile)
+    }
+
+    /// First start of a profile the native Mac app (up to 1.90) has used: takes over its settings. Only call it with the
+    /// profile locked, otherwise the old app is still running and its settings are not final yet.
+    pub fn take_over_native_settings(&self, paths: &Paths) -> std::io::Result<()> {
+        if self.settings_path().exists() {
+            return Ok(());
+        }
+        native_settings(paths, self.name.as_deref()).map_or(Ok(()), |s| s.save(&self.settings_path()))
     }
 
     pub fn settings_path(&self) -> PathBuf {
@@ -167,6 +176,22 @@ impl Profile {
             let _ = std::fs::remove_file(self.dir.join(PID_FILE));
         }
     }
+}
+
+/// Settings of the default profile, also before its first start after the native Mac app.
+fn default_settings(paths: &Paths) -> Settings {
+    let file = paths.default_profile_dir().join(SETTINGS_FILE);
+    if file.exists() { Settings::load(&file) } else { native_settings(paths, None).unwrap_or_default() }
+}
+
+#[cfg(target_os = "macos")]
+fn native_settings(paths: &Paths, profile: Option<&str>) -> Option<Settings> {
+    crate::swift_import::load(&paths.home, profile)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn native_settings(_: &Paths, _: Option<&str>) -> Option<Settings> {
+    None
 }
 
 /// Erlaubt sind `A-Z a-z 0-9 . _ -`, Leerzeichen an den Enden fallen weg, leer gilt als nicht angegeben.
@@ -368,6 +393,28 @@ mod tests {
         assert!(tmp.temporary);
         assert_eq!(tmp.dir, p.temp.join("kadrell-rust-tmp-7"));
         assert!(tmp.dir.is_dir());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn native_settings_move_once_and_only_when_asked() {
+        let d = TempDir::new();
+        let p = setup(&d);
+        let prefs = p.home.join("Library/Preferences");
+        std::fs::create_dir_all(&prefs).unwrap();
+        let plist = |model: &str| format!(r#"<plist version="1.0"><dict><key>claude.model</key><string>{model}</string></dict></plist>"#);
+        std::fs::write(prefs.join("de.malura.kadrell.plist"), plist("opus")).unwrap();
+        let tmp = Profile::open(Some("tmp"), &p, 21, &|_| true).unwrap();
+        assert_eq!(tmp.settings().claude_model(), "opus", "a throwaway profile starts with them, too");
+        let profile = Profile::open(None, &p, 21, &|_| true).unwrap();
+        assert!(!profile.settings_path().exists(), "nothing happens before the profile is locked");
+        profile.take_over_native_settings(&p).unwrap();
+        assert_eq!(profile.settings().claude_model(), "opus");
+        let mut changed = profile.settings();
+        changed.set_claude_model("haiku");
+        profile.save_settings(&changed).unwrap();
+        profile.take_over_native_settings(&p).unwrap();
+        assert_eq!(profile.settings().claude_model(), "haiku", "own settings are never overwritten");
     }
 
     #[test]

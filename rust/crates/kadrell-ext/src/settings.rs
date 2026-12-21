@@ -8,7 +8,10 @@ use serde_json::{Map, Value};
 use crate::bridge::{SecretStore, SettingsStore};
 use crate::manifest::FoundExtension;
 
-/// Eigener Dienst der Rust-App (kadrell-core `APP_ID`), getrennt von der Swift-App.
+/// Starts with the `APP_ID` of kadrell-core: on the Mac these are the secrets stored by the native app up to 1.90.
+#[cfg(target_os = "macos")]
+pub const KEYCHAIN_SERVICE: &str = "de.malura.kadrell.extension";
+#[cfg(not(target_os = "macos"))]
 pub const KEYCHAIN_SERVICE: &str = "de.malura.kadrell.rust.extension";
 
 /// Zugriff auf die Einstellungswerte einer Extension.

@@ -30,6 +30,8 @@ pub mod session;
 pub mod settings;
 pub mod stats;
 pub mod store;
+#[cfg(target_os = "macos")]
+pub mod swift_import;
 pub mod targets;
 
 pub use group::{Group, GroupStore, SidebarFlat, SidebarSort};

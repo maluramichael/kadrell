@@ -521,6 +521,7 @@ pub static KEYS: &[(&str, &str)] = &[
     ("TEILT →", "teilt-554b3b"),
     ("TEILT ↓", "teilt-494a75"),
     ("Tab vervollständigt · ⌘O Finder · Ordner hineinziehen", "tab-vervollstaendigt-o-finder-ordner"),
+    ("Tagesplan", "tagesplan"),
     ("Tasten drücken …", "tasten-druecken"),
     ("Tastenkürzel", "tastenkuerzel"),
     ("Terminal auf der GPU zeichnen (Metal)", "terminal-auf-der-gpu-zeichnen-metal"),
