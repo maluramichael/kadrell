@@ -10,3 +10,11 @@ publish = false
 
 [profile.release]
 strip = true
+
+# Debug builds: optimize dependencies (GPUI, layout, text), otherwise every frame takes over 50 ms. Our own crates get
+# light optimization and keep their debug info.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

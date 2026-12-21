@@ -1,4 +1,4 @@
-//! Einstellungen (⌘, / Strg+,) wie `SettingsView.swift`: zwei Spalten mit allen Abschnitten, Filter mit `/`,
+//! Einstellungen (⌘, / Strg+,) in Tabs (`tabs`), je Tab eine oder zwei Spalten, Filter mit `/` über alle Tabs,
 //! Änderungen gelten sofort. Aufbau: `sections` baut die Zeilen als Daten, `model` filtert sie, `layout` verteilt sie
 //! auf Spalten, `controls` sind die Bausteine, `view` zeichnet, `dialog` hält Zustand und Tastatur, `store` die
 //! Einstellungen der Instanz, `backend` die (noch erfundenen) Konten und lokalen Modelle.
@@ -15,6 +15,7 @@ pub mod paths;
 pub mod sections;
 pub mod shortcut;
 pub mod store;
+pub mod tabs;
 pub mod truncate;
 mod view;
 
@@ -22,7 +23,7 @@ pub use dialog::{SettingsDialog, SettingsEvent};
 
 use crate::Shell;
 
-actions!(kadrell_settings, [Cancel, Confirm, MoveUp, MoveDown, NextRow, PrevRow, Decrease, Increase]);
+actions!(kadrell_settings, [Cancel, Confirm, MoveUp, MoveDown, NextRow, PrevRow, Decrease, Increase, NextTab, PrevTab]);
 
 pub const CONTEXT: &str = "KadrellSettings";
 
@@ -46,6 +47,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-tab", PrevRow, c),
         KeyBinding::new("left", Decrease, c),
         KeyBinding::new("right", Increase, c),
+        KeyBinding::new("ctrl-tab", NextTab, c),
+        KeyBinding::new("ctrl-shift-tab", PrevTab, c),
     ]);
 }
 
@@ -60,6 +63,8 @@ fn attach_handlers(frame: Div, cx: &mut Context<SettingsDialog>) -> Div {
         .on_action(cx.listener(|this, _: &PrevRow, window, cx| this.tab_stop(-1, window, cx)))
         .on_action(cx.listener(|this, _: &Decrease, window, cx| this.side(-1., window, cx)))
         .on_action(cx.listener(|this, _: &Increase, window, cx| this.side(1., window, cx)))
+        .on_action(cx.listener(|this, _: &NextTab, window, cx| this.step_tab(1, window, cx)))
+        .on_action(cx.listener(|this, _: &PrevTab, window, cx| this.step_tab(-1, window, cx)))
         .on_key_down(cx.listener(|this, ev, window, cx| this.on_key(ev, window, cx)))
         .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.press_outside(cx)))
         .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
@@ -81,15 +86,18 @@ impl SettingsDialog {
         }
     }
 
-    /// ←→: ein Schritt am Regler der Tastaturzeile.
+    /// ←→: ein Schritt am Regler der Tastaturzeile, sonst der Tab daneben.
     fn side(&mut self, direction: f64, window: &mut Window, cx: &mut Context<Self>) {
-        if self.popover.is_none() && !self.text_focused(window, cx) {
-            self.nudge(direction, cx);
+        if self.popover.is_some() || self.text_focused(window, cx) {
+            return;
+        }
+        if !self.nudge(direction, cx) {
+            self.step_tab(direction as isize, window, cx);
         }
     }
 
     /// Startzustand für Screenshots ohne Eingabe, aus `KADRELL_DEV_SETTINGS_*`: `FILTER` (Text im Filter),
-    /// `SCROLL` (Pixel), `CURSOR` (Zeilen-Id), `OPEN` (Zeilen-Id eines Dropdowns), `RECORD` (Name einer Kürzel-Aktion).
+    /// `TAB` (1 bis 6), `SCROLL` (Pixel), `CURSOR` (Zeilen-Id), `OPEN` (Zeilen-Id eines Dropdowns), `RECORD` (Name einer Kürzel-Aktion).
     pub fn dev_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let var = |name: &str| std::env::var(format!("KADRELL_DEV_SETTINGS_{name}")).ok();
         if let Some(text) = var("FILTER") {
@@ -97,6 +105,10 @@ impl SettingsDialog {
             self.filter_input.update(cx, |i, cx| i.set_text(&text, window, cx));
         }
         self.dev_models(&var("SEARCH"), &var("PULL"));
+        let named = var("CURSOR").or_else(|| var("OPEN")).and_then(|id| self.tab_of_row(&id, cx));
+        if let Some(tab) = var("TAB").and_then(|n| tabs::Tab::from_digit(&n)).or(named) {
+            self.set_tab(tab, cx);
+        }
         self.cursor = var("CURSOR");
         if let Some(action) = var("RECORD").and_then(|n| kadrell_core::hotkeys::HotkeyAction::from_raw(&n)) {
             self.start_recording(action, cx);

@@ -1,4 +1,4 @@
-//! Zeichnen des Einstellungsdialogs: Kopf, Filterzeile, zwei Spalten mit Abschnitten in einem Scrollbereich,
+//! Zeichnen des Einstellungsdialogs: Kopf, Tabs, Filterzeile, die Abschnitte des offenen Tabs in einem Scrollbereich,
 //! Fußzeile und die offene Auswahlliste. Alles wird in jedem Frame aus den Daten (`sections`) neu gebaut, die Größe
 //! kommt aus dem aktuellen Fenster (Overlays folgen der Fenstergröße).
 
@@ -161,8 +161,7 @@ impl SettingsDialog {
     }
 
     fn hotkey_row(&self, row: &Row, action: HotkeyAction, ctl_w: f32, focused: bool, t: &Theme, cx: &mut Context<Self>) -> Div {
-        let settings = &cx.global::<AppSettings>().settings;
-        let key = crate::workspace::keys::effective_map(settings, shortcut::current()).remove(&action);
+        let key = self.keys.get(&action).cloned();
         let recording = self.recording == Some(action);
         let default = crate::workspace::keys::platform_default(action, shortcut::current());
         let (text, color) = match (&key, recording) {
@@ -239,7 +238,7 @@ impl SettingsDialog {
 
     fn block_view(&self, (index, block): (usize, &Block), rows: &[usize], ctl_w: f32, t: &Theme, cx: &mut Context<Self>) -> Div {
         // Der Abschnitt meldet seine Höhe für die Teilung in Spalten (`SettingsColumns`: Höhe je Abschnitt).
-        let mut view = div().relative().flex().flex_col().w_full().child(measure(&self.geometry, format!("block:{index}")));
+        let mut view = div().relative().flex().flex_col().w_full().child(measure(&self.geometry, self.block_key(index)));
         if let Some((title, note)) = &block.heading {
             view = view.child(section_heading(title, note, t));
         }
@@ -250,13 +249,18 @@ impl SettingsDialog {
         view.child(table(rows, t))
     }
 
+    /// Schlüssel der gemessenen Höhe eines Abschnitts: je Tab eigene, die Suche zählt über alle Tabs.
+    fn block_key(&self, index: usize) -> String {
+        if self.filter.is_active() { format!("block:search:{index}") } else { format!("block:{}:{index}", self.tab.index()) }
+    }
+
     /// Breite des Inhalts und Höhe je sichtbarem Abschnitt aus dem letzten Frame (gemessen, wie `SettingsColumns`), ohne
     /// Messung die Schätzung aus der Zeilenzahl. Ändert sich etwas gegenüber dem Frame davor, folgt noch ein Frame.
     pub(super) fn layout_inputs(&mut self, blocks: &[Block], shown: &[(usize, Vec<usize>)], window: &mut Window) -> (f32, Vec<f32>) {
         let (width, measured) = {
             let geo = self.geometry.borrow();
             let width = geo.get("body").map(|b| f32::from(b.size.width));
-            let measured: Vec<Option<f32>> = shown.iter().map(|(b, _)| geo.get(&format!("block:{b}")).map(|r| f32::from(r.size.height))).collect();
+            let measured: Vec<Option<f32>> = shown.iter().map(|(b, _)| geo.get(&self.block_key(*b)).map(|r| f32::from(r.size.height))).collect();
             (width.unwrap_or_else(|| overlay::area().full_window().width), measured)
         };
         let estimated: Vec<f32> = shown.iter().map(|(b, rows)| blocks[*b].estimated_height(rows.len())).collect();
@@ -329,6 +333,7 @@ impl SettingsDialog {
 impl Render for SettingsDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
+        self.keys = crate::workspace::keys::effective_map(&cx.global::<AppSettings>().settings, shortcut::current());
         let blocks = self.blocks(cx);
         self.ensure_inputs(&blocks, window, cx);
         let shown = model::visible(&blocks, &self.filter);
@@ -345,7 +350,7 @@ impl Render for SettingsDialog {
             .on_scroll(cx.listener(|this, _, _, cx| this.close_popover(cx)))
             .child(body)
             .child(div().h(px(12.)));
-        let hint = if self.filter.open { trd!("⏎ zum ersten Treffer · Esc beendet die Suche") } else { trd!("Änderungen gelten sofort · / sucht · Esc schließt") };
+        let hint = if self.filter.open { trd!("⏎ zum ersten Treffer · Esc beendet die Suche") } else { trd!("Änderungen gelten sofort · 1 bis 6 wechselt den Tab · / sucht überall · Esc schließt") };
         // Die Haupttaste ist der letzte Tab-Stopp mit Ring (`dialog_foot_in`); ihren Fokus merkt sich der Dialog für Tab.
         self.foot_focus = Some(crate::ui::dialog_keys::handle("dialog-primary", window, cx));
         let on_foot = cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -361,6 +366,7 @@ impl Render for SettingsDialog {
             .track_focus(&self.focus)
             .text_color(t.fg)
             .child(Self::header(&t))
+            .child(self.tab_bar(&t, cx))
             .children(self.filter_bar(hits, &t))
             .child(div().pt(px(12.)).child(h_seam(&t)))
             .child(scroll)

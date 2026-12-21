@@ -18,12 +18,14 @@ pub struct ModelsBackend {
     models: LocalModels,
     /// Einmal je Dialog gelesen: die Abschnitte entstehen bei jedem Zeichnen neu.
     codex: Vec<CodexModel>,
+    /// Standardmodell von Pi, aus demselben Grund einmal je Dialog gelesen.
+    pi_default: Option<String>,
 }
 
 impl ModelsBackend {
     pub fn new(models: LocalModels) -> ModelsBackend {
         let dir = codex::config_dir(std::env::var("CODEX_HOME").ok().as_ref(), &crate::ui::folders::home_dir());
-        ModelsBackend { models, codex: codex::models(&dir) }
+        ModelsBackend { models, codex: codex::models(&dir), pi_default: kadrell_claude::pi::default_model(&crate::ui::folders::home_dir()) }
     }
 
     fn installed(&self) -> Vec<LocalModel> {
@@ -138,7 +140,7 @@ impl Backend for ModelsBackend {
     }
 
     fn pi_default(&self) -> Option<String> {
-        kadrell_claude::pi::default_model(&crate::ui::folders::home_dir())
+        self.pi_default.clone()
     }
 }
 

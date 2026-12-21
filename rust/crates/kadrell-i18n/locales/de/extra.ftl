@@ -119,3 +119,11 @@ x-codex-beendet-bleibt-c0d5 = Codex wird beendet, die Kachel bleibt. Ein Klick s
 x-codex-anbieten-c0d6 = Unter „Starten mit“ anbieten, wenn installiert
 
 x-codex-neu-gestartet-c0d7 = gilt für neu gestartete Codex-Prozesse
+
+x-tab-agenten-7a01 = Agenten
+
+x-tab-allgemein-7a02 = Allgemein
+
+x-tab-lokale-modelle-7a03 = Lokale Modelle
+
+x-einstellungen-fuss-tabs-7a04 = Änderungen gelten sofort · 1 bis 6 wechselt den Tab · / sucht überall · Esc schließt

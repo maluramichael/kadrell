@@ -10,7 +10,7 @@ use gpui::{
     Subscription, Window, point, px,
 };
 use kadrell_core::Settings;
-use kadrell_core::hotkeys::{Hotkey, HotkeyAction};
+use kadrell_core::hotkeys::{Hotkey, HotkeyAction, HotkeyMap};
 
 use super::backend::Backend;
 use super::controls::Geometry;
@@ -20,6 +20,7 @@ use super::paths;
 use super::sections::{self, Context as BuildContext};
 use super::shortcut::{self, KeyInput, Recorded};
 use super::store::{self, AppSettings};
+use super::tabs::{self, Tab};
 use crate::ThemeGlobal;
 use crate::theme::Theme;
 use crate::ui::folders;
@@ -60,6 +61,10 @@ pub struct SettingsDialog {
     pub(super) focus: FocusHandle,
     pub(super) backend: Box<dyn Backend>,
     pub(super) filter: Filter,
+    /// Offener Tab; bei aktivem Filter gelten alle.
+    pub(super) tab: Tab,
+    /// Kürzelbelegung dieses Frames, einmal gerechnet statt je Zeile.
+    pub(super) keys: HotkeyMap,
     pub(super) filter_input: Entity<TextInput>,
     pub(super) inputs: HashMap<String, Entity<TextInput>>,
     pub(super) geometry: Geometry,
@@ -102,6 +107,8 @@ impl SettingsDialog {
             focus: cx.focus_handle(),
             backend: super::backend::default_backend(cx),
             filter: Filter::default(),
+            tab: tabs::last(cx),
+            keys: HotkeyMap::new(),
             filter_input,
             inputs: HashMap::new(),
             geometry: Geometry::default(),
@@ -153,15 +160,24 @@ impl SettingsDialog {
 
     // MARK: Daten
 
-    /// Alle Abschnitte aus den aktuellen Einstellungen.
+    /// Die gezeigten Abschnitte: der offene Tab, bei aktivem Filter alle Tabs.
     pub(super) fn blocks(&self, cx: &App) -> Vec<Block> {
+        if self.filter.is_active() { self.all_blocks(cx) } else { self.blocks_of(self.tab, cx) }
+    }
+
+    fn all_blocks(&self, cx: &App) -> Vec<Block> {
+        Tab::ALL.into_iter().flat_map(|t| self.blocks_of(t, cx)).collect()
+    }
+
+    /// Abschnitte eines Tabs aus den aktuellen Einstellungen.
+    pub(super) fn blocks_of(&self, tab: Tab, cx: &App) -> Vec<Block> {
         let settings = &cx.global::<AppSettings>().settings;
         let theme_id = cx.global::<ThemeGlobal>().0.id;
-        sections::build(&BuildContext { settings, backend: self.backend.as_ref(), theme_id, platform: shortcut::current() }, self.armed.as_deref())
+        sections::build_tab(tab, &BuildContext { settings, backend: self.backend.as_ref(), theme_id, platform: shortcut::current() }, self.armed.as_deref())
     }
 
     pub(super) fn find_row(&self, id: &str, cx: &App) -> Option<Row> {
-        self.blocks(cx).into_iter().flat_map(|b| b.rows).find(|r| r.id == id)
+        self.all_blocks(cx).into_iter().flat_map(|b| b.rows).find(|r| r.id == id)
     }
 
     /// Zeilen, die Tab und Pfeile erreichen, in Anzeigereihenfolge (nach dem Filter).
@@ -411,12 +427,13 @@ impl SettingsDialog {
         }
     }
 
-    /// Pfeil links und rechts am fokussierten Regler: ein Schritt.
-    pub(super) fn nudge(&mut self, direction: f64, cx: &mut Context<Self>) {
-        let Some(row) = self.cursor.as_deref().and_then(|id| self.find_row(id, cx)) else { return };
-        let Control::Slider { value, min, max, step, set, .. } = row.control else { return };
+    /// Pfeil links und rechts am fokussierten Regler: ein Schritt. `false`, wenn dort kein Regler ist.
+    pub(super) fn nudge(&mut self, direction: f64, cx: &mut Context<Self>) -> bool {
+        let Some(row) = self.cursor.as_deref().and_then(|id| self.find_row(id, cx)) else { return false };
+        let Control::Slider { value, min, max, step, set, .. } = row.control else { return false };
         let next = (value + direction * step).clamp(min, max);
         self.change(|s| set(s, next), cx);
+        true
     }
 
     // MARK: Kürzel
@@ -475,7 +492,11 @@ impl SettingsDialog {
         cx.notify();
     }
 
+    /// Schließt den Filter. Steht die Tastatur auf einem Treffer, bleibt dessen Tab offen.
     pub(super) fn close_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.cursor.as_deref().and_then(|id| self.tab_of_row(id, cx)) {
+            self.set_tab(tab, cx);
+        }
         self.filter = Filter::default();
         self.filter_input.update(cx, |i, cx| i.set_text("", window, cx));
         self.focus.focus(window, cx);
@@ -629,7 +650,7 @@ impl SettingsDialog {
         }
     }
 
-    /// `/` öffnet den Filter, Leertaste bedient die Zeile. Nur wenn der Dialog selbst den Fokus hat: in einem
+    /// `/` öffnet den Filter, 1 bis 6 den Tab, Leertaste bedient die Zeile. Nur wenn der Dialog selbst den Fokus hat: in einem
     /// Textfeld ist `/` ein normales Zeichen. Gewählt wird über `key_char`: auf deutscher Tastatur ist `/` Umschalt+7.
     pub(super) fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let m = ev.keystroke.modifiers;
@@ -644,6 +665,12 @@ impl SettingsDialog {
             Some(" ") => {
                 self.activate_cursor(window, cx);
                 cx.stop_propagation();
+            }
+            Some(text) if self.popover.is_none() => {
+                if let Some(tab) = Tab::from_digit(text) {
+                    self.show_tab(tab, window, cx);
+                    cx.stop_propagation();
+                }
             }
             _ => {}
         }

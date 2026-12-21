@@ -1,5 +1,4 @@
-//! Die Abschnitte des Einstellungsdialogs in der Reihenfolge von `SettingsView.sections` der Mac-App, aus
-//! `Settings` gebaut. Titel sind die deutschen Texte aus `Localizable.xcstrings` (Englisch kommt mit Fluent).
+//! Die Abschnitte des Einstellungsdialogs, je Tab (`tabs::Tab`) in Lesereihenfolge, aus `Settings` gebaut. Titel sind die deutschen Texte aus `Localizable.xcstrings` (Englisch kommt mit Fluent).
 
 use std::rc::Rc;
 
@@ -16,6 +15,7 @@ use serde_json::Value;
 use super::backend::{Backend, ProviderStatus};
 use super::model::{Block, Btn, Control, Icon, Msg, Provider, Row, Setter, Tone};
 use super::shortcut::{self, Platform};
+use super::tabs::Tab;
 use crate::lang::{de, tx};
 use kadrell_i18n::trd;
 use crate::theme::Theme;
@@ -620,26 +620,17 @@ fn hotkey_block(first: bool, actions: Vec<HotkeyAction>, c: &Context) -> Block {
     }
 }
 
-/// Alle Abschnitte in Lese- und Tab-Reihenfolge, die Spalten verteilen sich daraus von selbst.
+/// Abschnitte eines Tabs in Lesereihenfolge, die Spalten verteilen sich daraus von selbst.
 /// `armed` ist das Modell, dessen „Löschen“ schon einmal gedrückt wurde.
-pub fn build(c: &Context, armed: Option<&str>) -> Vec<Block> {
-    vec![
-        sessions(c),
-        claude(c),
-        codex(c),
-        accounts(c),
-        appearance(c),
-        customize(c),
-        tree(c),
-        updates(c),
-        auto_mode(c),
-        asks(c),
-        ollama(c, armed),
-        llama_cpp(c, armed),
-        features(c),
-        hotkey_block(true, navigation_actions(), c),
-        hotkey_block(false, tile_actions(), c),
-    ]
+pub fn build_tab(tab: Tab, c: &Context, armed: Option<&str>) -> Vec<Block> {
+    match tab {
+        Tab::General => vec![sessions(c), auto_mode(c), asks(c), updates(c)],
+        Tab::Agents => vec![claude(c), codex(c)],
+        Tab::Accounts => vec![accounts(c)],
+        Tab::Appearance => vec![appearance(c), customize(c), tree(c)],
+        Tab::Models => vec![ollama(c, armed), llama_cpp(c, armed), features(c)],
+        Tab::Shortcuts => vec![hotkey_block(true, navigation_actions(), c), hotkey_block(false, tile_actions(), c)],
+    }
 }
 
 #[cfg(test)]
@@ -647,10 +638,18 @@ mod tests {
     use super::*;
     use crate::ui::settings::backend::MockBackend;
 
+    fn build(c: &Context) -> Vec<Block> {
+        Tab::ALL.into_iter().flat_map(|t| build_tab(t, c, None)).collect()
+    }
+
     fn built() -> Vec<Block> {
         let settings = Settings::default();
         let backend = MockBackend::new();
-        build(&Context { settings: &settings, backend: &backend, theme_id: "mocha", platform: Platform::Windows }, None)
+        build(&Context { settings: &settings, backend: &backend, theme_id: "mocha", platform: Platform::Windows })
+    }
+
+    fn row<'a>(blocks: &'a [Block], id: &str) -> &'a Row {
+        blocks.iter().flat_map(|b| &b.rows).find(|r| r.id == id).unwrap()
     }
 
     #[test]
@@ -667,20 +666,26 @@ mod tests {
         assert_eq!(all, expected);
     }
 
+    /// Kein Abschnitt fehlt und keiner steht in zwei Tabs.
     #[test]
-    fn fifteen_blocks_in_the_order_of_the_mac_app_plus_codex() {
-        let blocks = built();
-        assert_eq!(blocks.len(), 15);
-        let heads: Vec<_> = blocks.iter().map(|b| b.heading.as_ref().map(|h| h.0.as_str()).unwrap_or("")).collect();
-        assert_eq!(&heads[..5], ["Sessions", "Claude", "Codex", "Konten", "Darstellung"]);
-        assert_eq!(heads[13], "Tastenkürzel");
-        assert_eq!(heads[14], "");
+    fn the_tabs_hold_all_fifteen_blocks() {
+        let settings = Settings::default();
+        let backend = MockBackend::new();
+        let c = Context { settings: &settings, backend: &backend, theme_id: "mocha", platform: Platform::Windows };
+        let heads = |t: Tab| -> Vec<String> { build_tab(t, &c, None).iter().map(|b| b.heading.as_ref().map(|h| h.0.clone()).unwrap_or_default()).collect() };
+        assert_eq!(heads(Tab::General), ["Sessions", "Auto-Modus", "Rückfragen", "Updates"]);
+        assert_eq!(heads(Tab::Agents), ["Claude", "Codex"]);
+        assert_eq!(heads(Tab::Accounts), ["Konten"]);
+        assert_eq!(heads(Tab::Appearance), ["Darstellung", "Anpassen", "Baum und Kacheln"]);
+        assert_eq!(heads(Tab::Models), ["Lokale Modelle: Ollama", "Lokale Modelle: llama.cpp", "Modelle für Funktionen"]);
+        assert_eq!(heads(Tab::Shortcuts), ["Tastenkürzel", ""]);
+        assert_eq!(built().len(), 15);
     }
 
     #[test]
     fn hotkey_rows_are_found_by_their_help_text() {
         let blocks = built();
-        let row = blocks[13].rows.iter().find(|r| r.id == "nextWaiting").unwrap();
+        let row = row(&blocks, "nextWaiting");
         assert!(row.search.iter().any(|t| t.contains("wartet")), "{:?}", row.search);
     }
 
@@ -729,7 +734,7 @@ mod tests {
     #[test]
     fn changes_apply_immediately_and_can_be_reverted() {
         let blocks = built();
-        let row = blocks[6].rows.iter().find(|r| r.id == "stackShowPath").unwrap();
+        let row = row(&blocks, "stackShowPath");
         let Control::Select { set, value, .. } = &row.control else { panic!("kein Dropdown") };
         let mut s = Settings::default();
         let original = s.stack_show_path();
@@ -745,8 +750,8 @@ mod tests {
     fn stored_tinted_falls_back_to_classic() {
         let s = Settings::from_bytes(br#"{"sidebar.style":"tinted"}"#);
         let backend = MockBackend::new();
-        let blocks = build(&Context { settings: &s, backend: &backend, theme_id: "mocha", platform: Platform::Windows }, None);
-        let row = blocks[6].rows.iter().find(|r| r.id == "sidebarStyle").unwrap();
+        let blocks = build(&Context { settings: &s, backend: &backend, theme_id: "mocha", platform: Platform::Windows });
+        let row = row(&blocks, "sidebarStyle");
         let Control::Select { options, value, .. } = &row.control else { panic!("kein Dropdown") };
         assert_eq!(value, "classic");
         assert_eq!(options.len(), 2);
@@ -772,7 +777,7 @@ mod tests {
     #[test]
     fn color_scheme_offers_all_twelve() {
         let blocks = built();
-        let row = blocks[4].rows.iter().find(|r| r.id == "colorTheme").unwrap();
+        let row = row(&blocks, "colorTheme");
         let Control::Select { options, value, .. } = &row.control else { panic!("kein Dropdown") };
         assert_eq!(options.len(), 12);
         assert_eq!(value, "mocha");
@@ -781,7 +786,7 @@ mod tests {
     #[test]
     fn a_setter_writes_straight_into_the_settings() {
         let blocks = built();
-        let row = blocks[1].rows.iter().find(|r| r.id == "claudeModel").unwrap();
+        let row = row(&blocks, "claudeModel");
         let Control::Select { set, .. } = &row.control else { panic!("kein Dropdown") };
         let mut s = Settings::default();
         set(&mut s, "opus".to_string());
@@ -808,7 +813,7 @@ mod tests {
     #[test]
     fn choosing_a_feature_model_switches_the_feature_on() {
         let blocks = built();
-        let row = blocks[12].rows.iter().find(|r| r.id == "feature.sessionTitle.model").unwrap();
+        let row = row(&blocks, "feature.sessionTitle.model");
         let Control::Select { set, .. } = &row.control else { panic!("kein Dropdown") };
         let mut s = Settings::default();
         set(&mut s, "ollama|qwen3:8b".to_string());

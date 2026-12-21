@@ -119,3 +119,11 @@ x-codex-beendet-bleibt-c0d5 = Codex will be stopped, the tile stays. A click res
 x-codex-anbieten-c0d6 = Offer under “Start with” when installed
 
 x-codex-neu-gestartet-c0d7 = applies to newly started Codex processes
+
+x-tab-agenten-7a01 = Agents
+
+x-tab-allgemein-7a02 = General
+
+x-tab-lokale-modelle-7a03 = Local models
+
+x-einstellungen-fuss-tabs-7a04 = Changes apply immediately · 1 to 6 switch tabs · / searches everywhere · Esc closes
