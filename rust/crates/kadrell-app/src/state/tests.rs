@@ -710,6 +710,33 @@ fn shutdown_collects_the_pids_of_running_processes() {
 }
 
 #[test]
+fn a_failed_start_shows_its_reason_in_the_tile_and_fails_new_and_resume() {
+    let dir = Dir::new();
+    let mut state = state_in(&dir);
+    state.ready = true;
+    let work = cwd(&dir, "alpha");
+    let request = |argv: &[&str]| ControlRequest::new(argv.iter().map(|s| s.to_string()).collect(), work.clone(), None);
+    let message = "Start fehlgeschlagen: Too many open files (os error 24)";
+    let mut outcome = execute(&mut state, &request(&["new", "-d"]));
+    let key = outcome.response.stdout.trim().to_string();
+    assert_eq!(state.take_starts().len(), 1);
+    state.fail_start(&key, message.into());
+    state.report_start(&mut outcome);
+    assert_eq!((outcome.response.status, outcome.response.stderr.as_str()), (1, format!("kadrell: {message}\n").as_str()));
+    assert_eq!(outcome.response.stdout, format!("{key}\n"), "the tile exists, a script can still address it");
+    assert_eq!(state.snapshot(&key), [message]);
+    let mut outcome = execute(&mut state, &request(&["resume", "-t", &key]));
+    assert_eq!(state.start_error(&key), None, "a new attempt clears the reason");
+    state.fail_start(&key, message.into());
+    state.report_start(&mut outcome);
+    assert_eq!(outcome.response.status, 1);
+    let mut outcome = execute(&mut state, &request(&["resume", "-t", &key]));
+    start_all(&mut state);
+    state.report_start(&mut outcome);
+    assert_eq!(outcome.response.status, 0, "{}", outcome.response.stderr);
+}
+
+#[test]
 fn a_start_error_goes_away_once_that_session_starts_or_is_removed() {
     let dir = Dir::new();
     let mut state = state_in(&dir);

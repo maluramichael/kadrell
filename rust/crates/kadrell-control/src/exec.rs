@@ -33,11 +33,20 @@ pub struct Followup {
 pub struct Outcome {
     pub response: ControlResponse,
     pub followup: Option<Followup>,
+    /// Session, whose process this command starts (`new`, `resume`). The app starts it only after [`execute`], see
+    /// [`Outcome::start_failed`].
+    pub starts: Option<String>,
 }
 
 impl Outcome {
-    fn done(response: ControlResponse) -> Outcome {
-        Outcome { response, followup: None }
+    pub fn done(response: ControlResponse) -> Outcome {
+        Outcome { response, followup: None, starts: None }
+    }
+
+    /// The process of [`Outcome::starts`] could not be started: status 1 and the reason on stderr. The key stays on
+    /// stdout, because the tile exists and a script can `resume` or `kill` it.
+    pub fn start_failed(&mut self, message: &str) {
+        self.response = ControlResponse { stdout: std::mem::take(&mut self.response.stdout), ..ControlResponse::fail(message) };
     }
 }
 
@@ -127,7 +136,8 @@ impl Ctx<'_> {
             Command::List { json } => Ok(ok(list::list_output(&*self.h, json))),
             Command::SshHosts { json } => Ok(ok(list::ssh_hosts_output(&self.h.ssh_hosts(), json))),
             Command::NewGroup { dir, name, color } => self.new_group(&dir, name, color).map(ok),
-            Command::New(n) => self.new_session(n).map(ok),
+            Command::New(n) => self.new_session(n).map(|key| Outcome { starts: Some(key.clone()), ..ok(key) }),
+            Command::Resume { target } => self.resume(target.as_deref()),
             Command::Capture { target, all } => self.capture(target.as_deref(), all).map(ok),
             Command::Send { target, text, enter, keys } => self.send(target.as_deref(), &text, enter, keys),
             other => self.perform(other).map(|()| ok("")),
@@ -163,10 +173,6 @@ impl Ctx<'_> {
     fn perform_process(&mut self, cmd: Command) -> Result<()> {
         match cmd {
             Command::Stop { target } => self.stop(target.as_deref()),
-            Command::Resume { target } => {
-                let s = self.session(target.as_deref())?;
-                self.h.resume(&s.id)
-            }
             Command::Kill { target } => {
                 let s = self.session(target.as_deref())?;
                 self.h.kill(&s.id);
@@ -254,6 +260,12 @@ impl Ctx<'_> {
         Ok(())
     }
 
+    fn resume(&mut self, t: Option<&str>) -> Result<Outcome> {
+        let s = self.session(t)?;
+        self.h.resume(&s.id)?;
+        Ok(Outcome { starts: Some(s.id), ..ok("") })
+    }
+
     fn stop(&mut self, t: Option<&str>) -> Result<()> {
         let s = self.session(t)?;
         if self.h.run_state(&s.id) != RunState::Running {
@@ -301,7 +313,7 @@ impl Ctx<'_> {
         let data = if paste { format!("\u{1b}[200~{clean}\u{1b}[201~") } else { clean };
         self.h.terminal_write(&s.id, &data);
         let followup = enter.then(|| Followup { delay: ENTER_DELAY, key: s.id.clone(), data: "\r".into() });
-        Ok(Outcome { response: ControlResponse::ok(""), followup })
+        Ok(Outcome { followup, ..ok("") })
     }
 
     /// Sichtbarer Bildschirm ohne Leerzeichen am Zeilenende und ohne leere Zeilen am Schluss; `--all` und gestoppte

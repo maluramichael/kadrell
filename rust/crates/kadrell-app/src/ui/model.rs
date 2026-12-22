@@ -82,6 +82,8 @@ pub struct SessionLook {
     pub missing_folder: bool,
     /// Startfehler: Exit-Code eines Prozesses, der kurz nach dem Start gestorben ist.
     pub exit_code: Option<i32>,
+    /// No process could be started at all, `lines` holds the reason.
+    pub start_error: bool,
     /// Ein Prozess hängt an der Session (auch wenn sein Terminal in einem anderen Fenster liegt).
     pub attached: bool,
     /// Letzte Zeilen für Kacheln ohne Terminal.
@@ -94,6 +96,7 @@ fn look_of(s: &CoreSession, state: &AppState) -> SessionLook {
     SessionLook {
         missing_folder: state.missing_folder(&s.id),
         exit_code: state.exit_code(&s.id),
+        start_error: state.start_error(&s.id).is_some(),
         attached: state.mounted(&s.id),
         lines: state.snapshot(&s.id),
         short_cwd: folders::short_path(&s.cwd, &state.home()),

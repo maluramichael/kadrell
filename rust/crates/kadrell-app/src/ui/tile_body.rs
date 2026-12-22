@@ -105,6 +105,12 @@ fn lines_view(lines: &[String], height: Option<f32>, t: &Theme, a: &Appearance) 
     col
 }
 
+/// Why the start failed. Wrapped, unlike [`lines_view`]: the end of the message names the cause.
+fn reason_view(lines: &[String], t: &Theme, a: &Appearance) -> Div {
+    let area = div().absolute().left(px(a.s(10.))).right(px(a.s(10.))).top(px(a.s(8.))).bottom(px(a.s(28.))).overflow_hidden();
+    area.text_size(px(a.s(LINE_FONT))).line_height(px(a.s(LINE_HEIGHT))).text_color(t.fg).children(lines.iter().map(|l| div().child(l.clone())))
+}
+
 /// Schraffur: schwarze Diagonalen, Breite 6, über dem abgedunkelten Körper, am Körper abgeschnitten.
 fn hatch(a: &Appearance) -> impl IntoElement + use<> {
     let k = a.scale;
@@ -152,6 +158,9 @@ pub fn view(b: &Body, t: &Theme, a: &Appearance) -> Div {
         BodyKind::MissingFolder => base.child(fill(shade(0.72))).children(text(trd!("ORDNER FEHLT · %@", b.short_cwd), t.error)),
         BodyKind::StartFailed(code) => {
             base.child(fill(shade(0.35))).child(lines_view(b.lines, b.height, t, a)).children(text(trd!("START FEHLGESCHLAGEN · EXIT %@", code.to_string()), t.error))
+        }
+        BodyKind::NotStartable => {
+            base.child(fill(shade(0.35))).child(reason_view(b.lines, t, a)).children(text(trd!("START FEHLGESCHLAGEN · KLICK VERSUCHT ES ERNEUT"), t.error))
         }
         BodyKind::Ended => {
             base.child(fill(shade(0.72))).child(hatch(a)).child(lines_view(b.lines, b.height, t, a)).children(text(trd!("BEENDET · KLICK SETZT FORT"), t.muted))

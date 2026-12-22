@@ -95,7 +95,7 @@ pub fn install_reopen(_app: &gpui::Application) -> WindowSlot {
 }
 
 fn ok() -> Option<Outcome> {
-    Some(Outcome { response: ControlResponse::ok(""), followup: None })
+    Some(Outcome::done(ControlResponse::ok("")))
 }
 
 impl Shell {

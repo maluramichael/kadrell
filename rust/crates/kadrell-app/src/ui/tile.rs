@@ -126,7 +126,7 @@ fn header_label(c: &Cell) -> String {
 impl Cell<'_> {
     fn run(&self) -> Run {
         let s = self.session;
-        Run { missing_folder: s.look.missing_folder, exit_code: s.look.exit_code, ended: s.ended, attached: s.look.attached, previewing: self.marks.preview, elsewhere: self.elsewhere }
+        Run { missing_folder: s.look.missing_folder, exit_code: s.look.exit_code, start_error: s.look.start_error, ended: s.ended, attached: s.look.attached, previewing: self.marks.preview, elsewhere: self.elsewhere }
     }
 
     fn edge(&self) -> Edge {

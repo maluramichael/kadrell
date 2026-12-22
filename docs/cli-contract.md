@@ -28,6 +28,11 @@ Exakt geht vor Anfang, mehrdeutig ist ein Fehler. Ohne `-t` gilt die aufrufende 
 (`KADRELL_SESSION_KEY`), sonst die fokussierte. `new` ohne `-t` und `-c` aus einer Session heraus landet in deren
 Gruppe und Ordner.
 
+Lässt sich der Prozess der Kachel gar nicht starten (Programm fehlt, keine freie Datei mehr), enden `new` und `resume` in
+der Rust-App mit Exit 1 und dem Grund auf stderr, in der Sprache der App. Die Kachel bleibt und zeigt den Grund, `new` gibt
+ihren Key trotzdem auf stdout aus: `resume` versucht es erneut, `kill` entfernt sie. Stirbt der Prozess erst nach dem
+Start oder bereitet die App ihn noch vor (`--host`, `--pi` mit llama.cpp), ist der Exit-Code 0.
+
 Dazu `ssh-hosts [--json]`, `layout grid|main|spiral|custom|scroll|stack`, `zoom [-t s]`, `new --host/--tmux/--pi`
 und `select -a`. Sie gelten in der App (`rust/`, Mac und Windows). Die
 Windows-Terminal-App (`windows/`) meldet sie als unbekannt.

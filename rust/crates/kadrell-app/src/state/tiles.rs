@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use kadrell_claude::cli::LaunchSpec;
+use kadrell_control::exec::Outcome;
 
 use super::agents::Start;
 use super::lifecycle;
@@ -84,6 +85,8 @@ pub(super) struct Tile {
     pub started_at: Option<Instant>,
     /// Exit-Code eines Startfehlers, nur bei schnellem, unerwartetem Ende.
     pub exit_code: Option<i32>,
+    /// Why no process could be started at all (no free file, program missing).
+    pub start_error: Option<String>,
     /// Der Ordner der Session gibt es nicht mehr: kein Prozess gestartet.
     pub missing_folder: bool,
 }
@@ -94,13 +97,14 @@ impl Tile {
     }
 
     fn new() -> Tile {
-        Tile { term: None, state: Run::NotStarted, last_rows: Vec::new(), started_at: None, exit_code: None, missing_folder: false }
+        Tile { term: None, state: Run::NotStarted, last_rows: Vec::new(), started_at: None, exit_code: None, start_error: None, missing_folder: false }
     }
 
     /// Neuer Anlauf: Spuren des letzten Endes weg.
     fn reset(&mut self) {
         self.last_rows.clear();
         self.exit_code = None;
+        self.start_error = None;
         self.missing_folder = false;
     }
 }
@@ -131,6 +135,18 @@ impl AppState {
     /// Exit-Code eines Startfehlers (Prozess kurz nach dem Start mit Fehlercode gestorben).
     pub fn exit_code(&self, key: &str) -> Option<i32> {
         self.tiles.get(key).and_then(|t| t.exit_code)
+    }
+
+    /// Why the process of the session could not be started at all.
+    pub fn start_error(&self, key: &str) -> Option<&str> {
+        self.tiles.get(key).and_then(|t| t.start_error.as_deref())
+    }
+
+    /// Turns the answer of `new` and `resume` into an error if the start that followed the command failed.
+    pub fn report_start(&self, outcome: &mut Outcome) {
+        if let Some(message) = outcome.starts.as_deref().and_then(|key| self.start_error(key)) {
+            outcome.start_failed(message);
+        }
     }
 
     /// Der Ordner der Session fehlt: kein Prozess gestartet.
@@ -243,9 +259,13 @@ impl AppState {
         self.update_attention();
     }
 
-    /// Der Start ist gescheitert: die Kachel gilt als beendet, die Meldung steht in der Leiste.
+    /// Der Start ist gescheitert: die Kachel gilt als beendet, die Meldung steht in ihr, in `capture` und in der Leiste.
     pub fn fail_start(&mut self, key: &str, message: String) {
-        self.mark_ended(key);
+        let tile = self.tiles.entry(key.to_string()).or_insert_with(Tile::new);
+        tile.reset();
+        tile.state = Run::Ended;
+        tile.last_rows = message.lines().map(str::to_string).collect();
+        tile.start_error = Some(message.clone());
         self.error = Some(message);
         self.error_key = Some(key.to_string());
     }
@@ -256,12 +276,6 @@ impl AppState {
             self.error = None;
             self.error_key = None;
         }
-    }
-
-    /// Der Start ist gescheitert oder der Prozess war sofort weg.
-    pub fn mark_ended(&mut self, key: &str) {
-        let tile = self.tiles.entry(key.to_string()).or_insert_with(Tile::new);
-        tile.state = Run::Ended;
     }
 
     fn mark_missing_folder(&mut self, key: &str) {

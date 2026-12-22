@@ -35,6 +35,8 @@ pub enum BodyKind {
     MissingFolder,
     /// Startfehler: Prozess kurz nach dem Start mit diesem Code gestorben.
     StartFailed(i32),
+    /// No process could be started at all: the reason as wrapped text.
+    NotStartable,
     /// Beendet oder gestoppt: Schraffur, letzte Zeilen, „Klick setzt fort“.
     Ended,
     /// Vorschau (⌥J/⌥K) einer nie gestarteten Session.
@@ -54,6 +56,7 @@ pub enum BodyKind {
 pub struct Run {
     pub missing_folder: bool,
     pub exit_code: Option<i32>,
+    pub start_error: bool,
     pub ended: bool,
     /// Ein Prozess hängt an der Session (Terminal existiert, in welchem Fenster auch immer).
     pub attached: bool,
@@ -64,6 +67,8 @@ pub struct Run {
 pub fn body_kind(r: Run) -> BodyKind {
     if r.missing_folder {
         BodyKind::MissingFolder
+    } else if r.start_error {
+        BodyKind::NotStartable
     } else if let Some(code) = r.exit_code {
         BodyKind::StartFailed(code)
     } else if r.ended {
@@ -107,7 +112,7 @@ pub enum Edge {
 pub fn edge(drop_target: bool, r: Run, focused: bool, status: Status) -> Edge {
     if drop_target {
         Edge::Drop
-    } else if r.missing_folder || r.exit_code.is_some() {
+    } else if r.missing_folder || r.start_error || r.exit_code.is_some() {
         Edge::Error
     } else if focused {
         Edge::Focus
@@ -300,6 +305,7 @@ mod tests {
         assert_eq!(body_kind(r), BodyKind::MissingFolder);
         assert_eq!(body_kind(Run { missing_folder: false, ..r }), BodyKind::StartFailed(1));
         assert_eq!(body_kind(Run { exit_code: None, missing_folder: false, ..r }), BodyKind::Ended);
+        assert_eq!(body_kind(Run { start_error: true, ended: true, ..Run::default() }), BodyKind::NotStartable);
         assert_eq!(body_kind(Run { attached: false, previewing: true, ..Run::default() }), BodyKind::Preview);
         assert_eq!(body_kind(Run::default()), BodyKind::Starting);
         assert_eq!(body_kind(Run { previewing: true, ..run() }), BodyKind::Terminal, "mit Prozess keine Vorschau-Meldung");
@@ -315,6 +321,7 @@ mod tests {
         assert_eq!(edge(true, Run { missing_folder: true, ..r }, true, Status::Idle), Edge::Drop);
         assert_eq!(edge(false, Run { missing_folder: true, ..r }, true, Status::Idle), Edge::Error);
         assert_eq!(edge(false, Run { exit_code: Some(2), ..r }, false, Status::Idle), Edge::Error);
+        assert_eq!(edge(false, Run { start_error: true, ..r }, true, Status::Idle), Edge::Error);
         assert_eq!(edge(false, r, true, Status::Waiting), Edge::Focus);
         assert_eq!(edge(false, r, false, Status::Waiting), Edge::Waiting);
         assert_eq!(edge(false, Run::default(), false, Status::Waiting), Edge::Seam, "wartend nur mit Prozess");

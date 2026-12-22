@@ -40,8 +40,9 @@ impl Sandbox {
     }
 
     fn start_app(&mut self) -> u32 {
-        let child = Command::new(env!("CARGO_BIN_EXE_kadrell"))
-            .args(["--profile", "tmp"])
+        // `exec` keeps the pid; 256 is what macOS gives an app started from the Dock, a terminal may allow more.
+        let child = Command::new("/bin/sh")
+            .args(["-c", "ulimit -Sn 256; exec \"$0\" --profile tmp", env!("CARGO_BIN_EXE_kadrell")])
             .env("HOME", self.root.join("home"))
             .env("TMPDIR", self.root.join("tmp"))
             .env_remove("KADRELL_SOCKET")
@@ -72,6 +73,11 @@ impl Sandbox {
             .env("KADRELL_SOCKET", self.socket(pid))
             .output()
             .expect("kadrell-Befehl startet")
+    }
+
+    /// Replaces the fake `claude` after the app has checked it.
+    fn write_fake(&self, script: &str) {
+        std::fs::write(self.root.join("fake-claude"), script).unwrap();
     }
 
     fn fake_claude_pid(&self) -> Option<u32> {
@@ -161,6 +167,33 @@ fn sigint_quits_like_quit() {
 #[test]
 fn sigterm_ends_the_child_too() {
     quits_cleanly_on("-TERM", true);
+}
+
+/// Started with the macOS default of 256 open files, the tiles run with more. A `claude` that cannot be executed makes
+/// `kadrell new` fail with the reason, and the tile shows it.
+#[test]
+fn raises_the_file_limit_and_reports_a_failed_start() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut sb = Sandbox::new("limit", false);
+    let seen = sb.root.join("limit");
+    sb.write_fake(&format!("#!/bin/sh\n[ \"$1\" = \"--session-id\" ] || {{ echo fake; exit 0; }}\nulimit -Sn > '{0}.part'; mv '{0}.part' '{0}'\nexec sleep 1\n", seen.display()));
+    let pid = sb.start_app();
+    wait_until("Steuerkanal der App", Duration::from_secs(30), || exists(&sb.socket(pid)));
+    let work = sb.root.join("work");
+    let new = ["new", "-d", "-c", work.to_str().unwrap()];
+    let out = sb.cli(pid, &new);
+    assert!(out.status.success(), "new: {}", String::from_utf8_lossy(&out.stderr));
+    wait_until("Kachel meldet ihr Limit", Duration::from_secs(20), || exists(&seen));
+    let limit: u64 = std::fs::read_to_string(&seen).unwrap().trim().parse().unwrap();
+    assert!(limit > 256, "limit in the tile: {limit}");
+
+    sb.write_fake("#!/nonexistent/interpreter\n");
+    let out = sb.cli(pid, &new);
+    let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "{stdout}{stderr}");
+    assert!(stderr.contains("fake-claude"), "names the program: {stderr}");
+    let screen = sb.cli(pid, &["capture", "-t", stdout.trim()]);
+    assert!(String::from_utf8_lossy(&screen.stdout).contains("fake-claude"), "the tile shows the reason");
 }
 
 /// Mit Rückfrage (Standard) und laufendem Claude beendet SIGTERM die App nicht, sondern fragt nach, genau wie Swift

@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.1.3 (2026-12-22)
+
+- Fix: Lässt sich eine Session nicht starten, zeigt die Kachel jetzt den Grund statt leer zu bleiben, und `kadrell new` meldet den Fehler.
+
 ## 2.1.2 (2026-12-22)
 
 - Fix: Mit sehr vielen Sessions auf dem Mac scheitern neue Sessions nicht mehr mit „Too many open files“.

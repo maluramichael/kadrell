@@ -39,6 +39,12 @@ impl AppState {
         let tile = match kind {
             "ended" => Tile { state: Run::Ended, last_rows: super::lifecycle::ended_rows(rows), ..Tile::blank() },
             "failed" => Tile { state: Run::Ended, last_rows: rows.into_iter().take(1).collect(), exit_code: Some(1), started_at: Some(Instant::now()), ..Tile::blank() },
+            "nostart" => {
+                self.fail_start(key, "Start fehlgeschlagen: Too many open files (os error 24)".into());
+                self.wanted.retain(|k| k != key);
+                self.starts.forget(&[key.to_string()]);
+                return;
+            }
             "starting" => Tile::blank(),
             _ => return,
         };

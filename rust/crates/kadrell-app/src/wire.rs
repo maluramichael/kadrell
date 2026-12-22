@@ -14,6 +14,7 @@ use kadrell_claude::cli::LaunchSpec;
 use kadrell_control::exec::{self, Followup, Outcome};
 use kadrell_control::protocol::{ControlRequest, ControlResponse};
 use kadrell_control::{Service, SystemProcessTree};
+use kadrell_i18n::trd;
 use kadrell_term::{TermSpec, TerminalEvent, TerminalPane};
 
 use crate::Shell;
@@ -161,7 +162,7 @@ impl Shell {
         let parts = match kadrell_term::start_pty(term) {
             Ok(parts) => parts,
             Err(e) => {
-                self.state.fail_start(&key, format!("Start fehlgeschlagen: {e}"));
+                self.state.fail_start(&key, trd!("Start fehlgeschlagen: %@", e.to_string()));
                 eprintln!("kadrell: Start von {key} fehlgeschlagen: {e}");
                 return;
             }
@@ -200,17 +201,18 @@ impl Shell {
     }
 
     fn run_job(&mut self, job: Job, window: &mut Window, cx: &mut Context<Self>) {
-        let (outcome, reply) = match job {
+        let (mut outcome, reply) = match job {
             Job::Request { req, peer, reply } => {
                 let outcome = self.window_command(&req, window, cx).unwrap_or_else(|| exec::handle(&mut self.state, &SystemProcessTree, &req, peer));
                 (outcome, reply)
             }
             Job::Finish { followup, reply } => {
                 exec::finish(&mut self.state, &followup);
-                (Outcome { response: ControlResponse::ok(""), followup: None }, reply)
+                (Outcome::done(ControlResponse::ok("")), reply)
             }
         };
         self.sync(window, cx);
+        self.state.report_start(&mut outcome);
         let _ = reply.send(outcome);
         if self.state.quit_requested {
             self.quit_soon(cx);

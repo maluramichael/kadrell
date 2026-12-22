@@ -1,5 +1,10 @@
 //! Limit für offene Dateien. macOS startet Apps mit 256, jede Kachel braucht mehrere (PTY, Pipes, Sockets): Mit vielen
 //! Sessions schlägt sonst jeder weitere Start mit „Too many open files“ fehl.
+//!
+//! The processes in the tiles inherit the raised limit on purpose. It is only a ceiling: a program that got along with 256
+//! files opens no more than before. The known trap, `select()` with descriptors from 1024 up, needs more than 1024 open
+//! files, and such a program would have failed at 256 already. The hard limit is never touched, so every process can still
+//! set its own soft limit (`ulimit -n`).
 
 /// Mehr nimmt macOS bei unbegrenztem Hard-Limit nicht sicher an (`OPEN_MAX`).
 #[cfg(unix)]

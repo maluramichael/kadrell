@@ -45,6 +45,10 @@ x-sa-1ed2 = Sat
 
 x-so-335c = Sun
 
+x-start-fehlgeschlagen-klick-5724 = START FAILED · CLICK TO RETRY
+
+x-start-fehlgeschlagen-grund-5724 = Start failed: { $arg1 }
+
 x-suche-enter-weiter-esc-schliessen-4f0a = Search: { $arg1 }▏{ $arg2 }   Enter next · Esc close
 
 x-verschieben-nach-dc9b = Move to: { $arg1 }

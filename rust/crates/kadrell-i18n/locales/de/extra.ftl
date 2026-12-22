@@ -45,6 +45,10 @@ x-sa-1ed2 = Sa.
 
 x-so-335c = So.
 
+x-start-fehlgeschlagen-klick-5724 = START FEHLGESCHLAGEN · KLICK VERSUCHT ES ERNEUT
+
+x-start-fehlgeschlagen-grund-5724 = Start fehlgeschlagen: { $arg1 }
+
 x-suche-enter-weiter-esc-schliessen-4f0a = Suche: { $arg1 }▏{ $arg2 }   Enter weiter · Esc schließen
 
 x-verschieben-nach-dc9b = Verschieben nach: { $arg1 }
