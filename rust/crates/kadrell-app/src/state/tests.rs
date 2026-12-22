@@ -708,3 +708,23 @@ fn shutdown_collects_the_pids_of_running_processes() {
     terms.iter().find(|(k, _)| *k == b).unwrap().1.exited.set(true);
     assert_eq!(state.shutdown_all(), vec![terms.iter().find(|(k, _)| *k != b).unwrap().1.pid]);
 }
+
+#[test]
+fn a_start_error_goes_away_once_that_session_starts_or_is_removed() {
+    let dir = Dir::new();
+    let mut state = state_in(&dir);
+    let a = state.new_claude_session(&cwd(&dir, "alpha"), None, true);
+    let b = state.new_claude_session(&cwd(&dir, "beta"), None, false);
+    state.take_starts();
+    state.fail_start(&a, "Start fehlgeschlagen: x".into());
+    assert_eq!(state.run(&a), Run::Ended);
+    state.attach(&b, FakeTerm::new(1));
+    assert_eq!(state.shown_error().as_deref(), Some("Start fehlgeschlagen: x"), "eine andere Session ändert daran nichts");
+    state.request_start(&a).unwrap();
+    start_all(&mut state);
+    assert_eq!(state.shown_error(), None, "die Session läuft jetzt");
+    state.stop_tile(&a);
+    state.fail_start(&a, "Start fehlgeschlagen: y".into());
+    state.remove_sessions(&[a]);
+    assert_eq!(state.shown_error(), None, "die Session gibt es nicht mehr");
+}

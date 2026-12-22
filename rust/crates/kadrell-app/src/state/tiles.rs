@@ -187,8 +187,7 @@ impl AppState {
             };
             self.prompts.remove(&key);
             if let Err(message) = &spec {
-                self.mark_ended(&key);
-                self.error = Some(message.clone());
+                self.fail_start(&key, message.clone());
             }
             out.push((key, spec));
         }
@@ -240,7 +239,23 @@ impl AppState {
         tile.term = Some(term);
         tile.state = Run::Running;
         tile.started_at = Some(Instant::now());
+        self.clear_start_error(key);
         self.update_attention();
+    }
+
+    /// Der Start ist gescheitert: die Kachel gilt als beendet, die Meldung steht in der Leiste.
+    pub fn fail_start(&mut self, key: &str, message: String) {
+        self.mark_ended(key);
+        self.error = Some(message);
+        self.error_key = Some(key.to_string());
+    }
+
+    /// Die Session läuft doch oder ist weg: ihre Startmeldung gilt nicht mehr.
+    pub(super) fn clear_start_error(&mut self, key: &str) {
+        if self.error_key.as_deref() == Some(key) {
+            self.error = None;
+            self.error_key = None;
+        }
     }
 
     /// Der Start ist gescheitert oder der Prozess war sofort weg.

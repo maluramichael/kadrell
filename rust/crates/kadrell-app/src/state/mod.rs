@@ -97,6 +97,8 @@ pub struct AppState {
     looking: Option<HashSet<String>>,
     /// Letzter Fehler zum Anzeigen (claude fehlt, Start schlägt fehl).
     pub error: Option<String>,
+    /// Session, deren Start `error` gemeldet hat: läuft sie doch oder ist sie weg, verschwindet die Meldung.
+    error_key: Option<String>,
     /// Wirkungen des Aufmerksamkeits-Trackers (Klang, Benachrichtigung, Hüpfen), die die Plattformschicht noch
     /// ausführen muss (`take_effects`).
     pending_effects: Vec<Effect>,
@@ -162,6 +164,7 @@ impl AppState {
             window_active: true,
             looking: None,
             error: None,
+            error_key: None,
             pending_effects: Vec::new(),
             focus_fired: Vec::new(),
             pending_transitions: Default::default(),
@@ -352,6 +355,7 @@ impl AppState {
             self.fire_hook(HookEvent::SessionRemove, key);
             self.shutdown_tile(key);
             self.tiles.remove(key);
+            self.clear_start_error(key);
             self.prompts.remove(key);
         }
         self.wanted.retain(|k| !ids.contains(k));

@@ -2,6 +2,11 @@
 
 Neueste Version oben.
 
+## 2.1.2 (2026-12-22)
+
+- Fix: Mit sehr vielen Sessions auf dem Mac scheitern neue Sessions nicht mehr mit „Too many open files“.
+- Fix: „Start fehlgeschlagen“ verschwindet aus der oberen Leiste, sobald die Session doch läuft oder entfernt ist.
+
 ## 2.1.1 (2026-12-22)
 
 - Fix: Beim Schließen einer Kachel endet der Prozess dahinter jetzt sicher, auch wenn er nicht reagiert. Vorher konnten solche Prozesse unsichtbar weiterlaufen und Speicher belegen.

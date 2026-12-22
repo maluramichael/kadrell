@@ -161,8 +161,7 @@ impl Shell {
         let parts = match kadrell_term::start_pty(term) {
             Ok(parts) => parts,
             Err(e) => {
-                self.state.mark_ended(&key);
-                self.state.error = Some(format!("Start fehlgeschlagen: {e}"));
+                self.state.fail_start(&key, format!("Start fehlgeschlagen: {e}"));
                 eprintln!("kadrell: Start von {key} fehlgeschlagen: {e}");
                 return;
             }

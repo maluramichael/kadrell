@@ -62,6 +62,10 @@ fn main() -> std::process::ExitCode {
         _ => {
             // Vor allen Threads: die Marker einer umgebenden Claude-Session erben die Kacheln sonst.
             kadrell_term::strip_inherited_env();
+            #[cfg(unix)]
+            if let Err(error) = kadrell_term::raise_open_file_limit() {
+                eprintln!("Limit für offene Dateien nicht angehoben: {error}");
+            }
             detach_console();
             kadrell_app::run(profile)
         }
