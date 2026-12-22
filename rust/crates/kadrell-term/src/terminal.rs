@@ -191,16 +191,17 @@ impl TermHandle {
         (term.topmost_line().0..=term.bottommost_line().0).map(|l| TerminalPane::line_text(&term, Line(l)).0).collect::<Vec<_>>().join("\n")
     }
 
-    /// Beendet nur die Schleife der Kachel, der Prozess bleibt Sache des Aufrufers (`process::terminate_all`).
-    pub fn close_loop(&self) {
-        let _ = self.sender.send(Msg::Shutdown);
-    }
-
-    /// Beendet den Prozess (samt Kindern) und die Schleife der Kachel.
+    /// Beendet den Prozess (samt Kindern) und die Schleife der Kachel, ohne den Aufrufer warten zu lassen.
     pub fn shutdown(&self) {
-        let _ = self.sender.send(Msg::Shutdown);
-        if let Some(pid) = self.pid.filter(|_| !self.exited()) {
-            crate::process::hang_up(pid);
+        let sender = self.sender.clone();
+        let close_loop = move || {
+            let _ = sender.send(Msg::Shutdown);
+        };
+        // The loop keeps reading until the process is gone: a program that writes while shutting down would otherwise
+        // block on the full PTY and never exit.
+        match self.pid.filter(|_| !self.exited()) {
+            Some(pid) => crate::process::end_in_background(pid, close_loop),
+            None => close_loop(),
         }
     }
 }

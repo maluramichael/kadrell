@@ -2,6 +2,7 @@
 //! hart. Port von `AttachManager.signal`/`shutdown` und `ProcessRunner.killChildren` der Mac-App.
 
 use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Wartezeit beim Beenden der App, bevor übrig gebliebene Prozesse hart beendet werden.
@@ -71,6 +72,29 @@ pub fn terminate_all(pids: &[u32], timeout: Duration) -> Vec<u32> {
         kill_hard(pid);
     }
     alive
+}
+
+/// Processes of closed tiles that are still being ended.
+static ENDING: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+fn ending_list() -> MutexGuard<'static, Vec<u32>> {
+    ENDING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Closing a tile: [`terminate_all`] on a thread of its own, so the UI never waits. `done` runs once the process got
+/// its last signal.
+pub fn end_in_background(pid: u32, done: impl FnOnce() + Send + 'static) {
+    ending_list().push(pid);
+    std::thread::spawn(move || {
+        terminate_all(&[pid], SHUTDOWN_TIMEOUT);
+        done();
+        ending_list().retain(|&p| p != pid);
+    });
+}
+
+/// What [`end_in_background`] has not finished yet: quitting the app has to take these along.
+pub fn ending() -> Vec<u32> {
+    ending_list().clone()
 }
 
 #[cfg(unix)]
@@ -202,6 +226,65 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(5), "das Warten endet mit dem Prozess");
         assert!(hard.is_empty(), "SIGHUP genügt");
         assert!(!is_alive(pid));
+    }
+
+    #[test]
+    fn closing_returns_at_once_and_ends_the_process_in_the_background() {
+        let mut child = sleeper();
+        let pid = child.id();
+        let reaper = std::thread::spawn(move || child.wait());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = Instant::now();
+        end_in_background(pid, move || tx.send(()).unwrap());
+        assert!(started.elapsed() < Duration::from_millis(500), "the caller does not wait");
+        rx.recv_timeout(Duration::from_secs(10)).expect("done runs");
+        let _ = reaper.join();
+        assert!(!is_alive(pid));
+    }
+
+    /// Shell in a process group of its own (like a PTY child) that runs `trap`, then waits. Returns once the trap is set.
+    #[cfg(unix)]
+    fn trapping(trap: &str) -> (u32, std::thread::JoinHandle<std::process::ExitStatus>) {
+        use std::io::BufRead;
+        use std::os::unix::process::CommandExt;
+        let script = format!("{trap}; echo ready; while :; do sleep 0.1; done");
+        let mut child = std::process::Command::new("sh").args(["-c", &script]).process_group(0).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let pid = child.id();
+        (pid, std::thread::spawn(move || child.wait().unwrap()))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn children_ignoring_hangup_and_term_are_killed_after_the_grace_period() {
+        use std::os::unix::process::ExitStatusExt;
+        let children: Vec<_> = (0..3).map(|_| trapping("trap '' HUP TERM")).collect();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = Instant::now();
+        for (pid, _) in &children {
+            let tx = tx.clone();
+            end_in_background(*pid, move || tx.send(()).unwrap());
+        }
+        assert!(started.elapsed() < Duration::from_millis(500), "closing several tiles does not block");
+        assert!(children.iter().all(|(pid, _)| ending().contains(pid)), "quitting now still sees them");
+        for (_, reaper) in children {
+            assert_eq!(reaper.join().unwrap().signal(), Some(libc::SIGKILL));
+        }
+        assert!(started.elapsed() < Duration::from_secs(6), "gone within about 6 seconds");
+        for _ in 0..3 {
+            rx.recv_timeout(Duration::from_secs(1)).expect("done runs");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_child_reacting_to_hangup_ends_by_itself() {
+        let (pid, reaper) = trapping("trap 'exit 0' HUP");
+        let started = Instant::now();
+        end_in_background(pid, || {});
+        assert!(reaper.join().unwrap().success(), "its own exit, no SIGKILL");
+        assert!(started.elapsed() < SHUTDOWN_TIMEOUT);
     }
 
     #[test]

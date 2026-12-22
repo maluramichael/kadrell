@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.1.1 (2026-12-22)
+
+- Fix: Beim Schließen einer Kachel endet der Prozess dahinter jetzt sicher, auch wenn er nicht reagiert. Vorher konnten solche Prozesse unsichtbar weiterlaufen und Speicher belegen.
+
 ## 2.1.0 (2026-12-21)
 
 - Änderung: Statuspunkt und Symbol sind eins. Jede Session zeigt in Baum, Kachel und Suche das Symbol von Claude, Codex, Pi oder Terminal in der Farbe ihres Status.

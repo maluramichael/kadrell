@@ -276,7 +276,8 @@ impl Shell {
         if !self.quit.relaunch && !self.state.profile.temporary {
             kadrell_core::profile::mark_quit(&self.state.profile.dir, crate::state::now_secs());
         }
-        let pids = self.state.shutdown_all();
+        let mut pids = self.state.shutdown_all();
+        pids.extend(kadrell_term::process::ending()); // tiles closed just before quitting
         kadrell_term::process::terminate_all(&pids, kadrell_term::process::SHUTDOWN_TIMEOUT);
         self.tray.close();
         self.server = None;

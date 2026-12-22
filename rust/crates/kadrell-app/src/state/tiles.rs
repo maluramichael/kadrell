@@ -25,8 +25,6 @@ pub trait Term {
     fn buffer_text(&self) -> String;
     /// Prozess und Kinder beenden.
     fn shutdown(&self);
-    /// Nur die Schleife des Terminals beenden, den Prozess beendet der Aufrufer (`process::terminate_all`).
-    fn close_loop(&self) {}
     /// Exit-Code des beendeten Prozesses.
     fn exit_code(&self) -> Option<i32> {
         None
@@ -56,9 +54,6 @@ impl Term for kadrell_term::TermHandle {
     }
     fn shutdown(&self) {
         kadrell_term::TermHandle::shutdown(self);
-    }
-    fn close_loop(&self) {
-        kadrell_term::TermHandle::close_loop(self);
     }
     fn exit_code(&self) -> Option<i32> {
         kadrell_term::TermHandle::exit_code(self)
@@ -329,14 +324,13 @@ impl AppState {
         }
     }
 
-    /// Beenden der App: merkt die Bildschirme, schließt die Schleifen der Terminals und gibt die pids der noch
-    /// laufenden Prozesse zurück. Die Oberfläche beendet sie mit `process::terminate_all` (5 s Frist, dann hart).
+    /// Beenden der App: merkt die Bildschirme und gibt die pids der noch laufenden Prozesse zurück. Die Oberfläche
+    /// beendet sie mit `process::terminate_all` (5 s Frist, dann hart), die Terminals lesen bis dahin weiter.
     pub fn shutdown_all(&mut self) -> Vec<u32> {
         let mut pids = Vec::new();
         for tile in self.tiles.values_mut() {
             let Some(term) = tile.term.clone().filter(|t| !t.exited()) else { continue };
             tile.last_rows = lifecycle::ended_rows(term.visible_rows());
-            term.close_loop();
             pids.extend(term.pid());
         }
         self.models.shutdown(); // der eigene llama-server endet mit Kadrell
