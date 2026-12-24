@@ -309,21 +309,28 @@ pub fn init(cx: &mut App) {
     set_native_menus(cx);
 }
 
-/// Kürzel der Auswahl und des Session-Menüs. Auf dem Mac ⌘A, ⇧⌘A, ⌘H, ⌘R und ⌘. wie in der Mac-App; unter Windows
+/// Kürzel der Auswahl und des Session-Menüs. Auf dem Mac ⌘A, ⇧⌘A, ⌘H, ⌘M, ⌘R und ⌘. wie in der Mac-App; unter Windows
 /// gilt nur Alt+Umschalt+A (Alles auswählen), ⌘A, ⌘H, ⌘R und ⌘. bleiben ohne Belegung (Strg+A/R sind Textfeld bzw.
 /// Verlaufssuche in Claude, Alt+H/R/. gibt es in der Windows-Fassung nicht).
 fn bind_selection_keys(cx: &mut App) {
     if cfg!(target_os = "macos") {
-        cx.bind_keys([
-            KeyBinding::new("cmd-a", SelectGroups, None),
-            KeyBinding::new("cmd-shift-a", SelectEverything, None),
-            KeyBinding::new("cmd-h", HideApp, None),
-            KeyBinding::new("cmd-r", ResumeSession, None),
-            KeyBinding::new("cmd-.", StopSession, None),
-        ]);
+        cx.bind_keys(mac_only_bindings());
     } else {
         cx.bind_keys([KeyBinding::new(crate::keys::platform("cmd-shift-a"), SelectEverything, None)]);
     }
+}
+
+/// Bindings that only exist on the Mac. The native menu takes its key equivalents from the bindings, a shortcut that is
+/// only written into the menu entry does nothing.
+fn mac_only_bindings() -> Vec<KeyBinding> {
+    vec![
+        KeyBinding::new("cmd-a", SelectGroups, None),
+        KeyBinding::new("cmd-shift-a", SelectEverything, None),
+        KeyBinding::new("cmd-h", HideApp, None),
+        KeyBinding::new("cmd-m", Minimize, None),
+        KeyBinding::new("cmd-r", ResumeSession, None),
+        KeyBinding::new("cmd-.", StopSession, None),
+    ]
 }
 
 /// Aktionen des Fensters: wirken auf die Shell und laufen über den Fokuspfad (Menü, Tastatur).
@@ -449,6 +456,27 @@ mod tests {
                 "Neue Instanz mit temporärem Profil", "-", "Kadrell ausblenden", "-", "Kadrell neu starten", "Kadrell beenden",
             ]
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_only_shortcuts_in_the_menu_are_bound() {
+        let bindings = mac_only_bindings();
+        for (shown, stroke) in [("⌘H", "cmd-h"), ("⌘A", "cmd-a"), ("⌘R", "cmd-r"), ("⌘.", "cmd-."), ("⌘M", "cmd-m")] {
+            let action = menus()
+                .into_iter()
+                .flat_map(|m| m.entries)
+                .find_map(|e| match e {
+                    Entry::Item { shortcut, action: Some(action), .. } if shortcut == shown => Some(action),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("no menu entry with {shown}"));
+            let typed = [gpui::Keystroke::parse(stroke).unwrap()];
+            assert!(
+                bindings.iter().any(|b| b.match_keystrokes(&typed) == Some(false) && b.action().partial_eq(&*action)),
+                "{shown} is in the menu but not bound"
+            );
+        }
     }
 
     #[test]

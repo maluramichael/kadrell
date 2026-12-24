@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.1.4 (2026-12-24)
+
+- Fix: ⌘M legt das Fenster auf dem Mac wieder im Dock ab.
+
 ## 2.1.3 (2026-12-22)
 
 - Fix: Lässt sich eine Session nicht starten, zeigt die Kachel jetzt den Grund statt leer zu bleiben, und `kadrell new` meldet den Fehler.
