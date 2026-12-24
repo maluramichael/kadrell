@@ -55,7 +55,15 @@ const PUBLISHED: bool = cfg!(target_os = "macos");
 /// Eine Prüfung. `allowed` ist die Einstellung `checkForUpdates`: ohne sie bleibt das Netz unberührt und es gibt kein
 /// Update. `Ok(None)`: aktuell. `Err`: Netz oder Antwort unbrauchbar (der Aufrufer behält den bisherigen Stand).
 pub fn check(client: &dyn HttpClient, allowed: bool, current: &str) -> Result<Option<UpdateManifest>, String> {
-    if !PUBLISHED || !allowed || is_prerelease(current) {
+    if !PUBLISHED {
+        return Ok(None);
+    }
+    ask(client, allowed, current)
+}
+
+/// [`check`] without the platform gate, so that the tests cover it on every system.
+fn ask(client: &dyn HttpClient, allowed: bool, current: &str) -> Result<Option<UpdateManifest>, String> {
+    if !allowed || is_prerelease(current) {
         return Ok(None);
     }
     let request = HttpRequest { method: Method::Get, url: MANIFEST_URL.into(), headers: Vec::new(), body: None, timeout: Duration::from_secs(15) };
@@ -118,15 +126,15 @@ mod tests {
     #[test]
     fn a_newer_manifest_is_reported_and_an_equal_one_is_not() {
         let fake = Fake::ok(BODY);
-        assert_eq!(check(&fake, true, "1.89.0").unwrap().map(|m| m.version), Some("1.90.0".to_string()));
-        assert_eq!(check(&fake, true, "1.90.0").unwrap(), None);
+        assert_eq!(ask(&fake, true, "1.89.0").unwrap().map(|m| m.version), Some("1.90.0".to_string()));
+        assert_eq!(ask(&fake, true, "1.90.0").unwrap(), None);
         assert_eq!(fake.calls.lock().unwrap().as_slice(), [MANIFEST_URL, MANIFEST_URL]);
     }
 
     #[test]
     fn the_network_stays_untouched_when_the_setting_forbids_it() {
         let fake = Fake::ok(BODY);
-        assert_eq!(check(&fake, false, "0.1.0").unwrap(), None);
+        assert_eq!(ask(&fake, false, "0.1.0").unwrap(), None);
         assert!(fake.calls.lock().unwrap().is_empty());
     }
 
@@ -134,17 +142,24 @@ mod tests {
     fn a_prerelease_build_never_asks() {
         let fake = Fake::ok(BODY);
         assert!(is_prerelease("0.1.0") && !is_prerelease("1.0.0") && !is_prerelease("kaputt"));
-        assert_eq!(check(&fake, true, "0.1.0").unwrap(), None);
+        assert_eq!(ask(&fake, true, "0.1.0").unwrap(), None);
         assert!(fake.calls.lock().unwrap().is_empty());
     }
 
     #[test]
     fn failures_are_errors_not_updates() {
         let down = Fake { reply: Err(HttpError("offline".into())), calls: Mutex::new(Vec::new()) };
-        assert!(check(&down, true, "1.0.0").is_err());
+        assert!(ask(&down, true, "1.0.0").is_err());
         let missing = Fake { reply: Ok(HttpResponse { status: 404, ..HttpResponse::default() }), calls: Mutex::new(Vec::new()) };
-        assert!(check(&missing, true, "1.0.0").unwrap_err().contains("404"));
-        assert!(check(&Fake::ok("{}"), true, "1.0.0").is_err());
+        assert!(ask(&missing, true, "1.0.0").unwrap_err().contains("404"));
+        assert!(ask(&Fake::ok("{}"), true, "1.0.0").is_err());
+    }
+
+    #[test]
+    fn only_a_published_app_asks() {
+        let fake = Fake::ok(BODY);
+        assert_eq!(check(&fake, true, "1.89.0").unwrap().is_some(), PUBLISHED);
+        assert_eq!(!fake.calls.lock().unwrap().is_empty(), PUBLISHED);
     }
 
     #[test]
