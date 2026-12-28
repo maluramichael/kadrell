@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.1.5 (2026-12-28)
+
+- Fix: Unter Windows finden Claude-Kacheln Git Bash wieder, wenn `CLAUDE_CODE_GIT_BASH_PATH` gesetzt ist. Vorher scheiterten Hooks mit „ParserError“.
+
 ## 2.1.4 (2026-12-24)
 
 - Fix: ⌘M legt das Fenster auf dem Mac wieder im Dock ab.

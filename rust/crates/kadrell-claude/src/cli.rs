@@ -57,7 +57,7 @@ pub enum StripMode {
     /// `CLAUDE_CODE_MAX_OUTPUT_TOKENS` bleiben. Dazu `AI_AGENT` und ein von Claude Code gesetztes `NO_COLOR`.
     Markers,
     /// Regel des GPUI-Spikes (`inherited_env_to_strip`): alles `CLAUDE_CODE_*` fliegt raus, zusätzlich zu den
-    /// Markern von `Markers` (nie weniger als Swift).
+    /// Markern von `Markers` (nie weniger als Swift). Except `GIT_BASH_PATH`.
     Broad,
 }
 
@@ -76,6 +76,10 @@ pub const SESSION_MARKERS: [&str; 10] = [
     "CLAUDE_JOB_DIR",
 ];
 
+/// Setting of the user that survives `Broad` too: without it Claude Code on Windows may not find Git Bash and runs the
+/// hooks in PowerShell, where Kadrell's hook line is a ParserError.
+const GIT_BASH_PATH: &str = "CLAUDE_CODE_GIT_BASH_PATH";
+
 /// Namen aus `names`, die aus der geerbten Umgebung fliegen. Groß-/Kleinschreibung zählt nicht (Windows).
 /// `NO_COLOR` nur, wenn `CLAUDECODE` gesetzt ist: dann hat Claude Code es für seine Werkzeug-Prozesse gesetzt, ein
 /// vom Nutzer selbst gesetztes bleibt.
@@ -86,7 +90,7 @@ pub fn env_names_to_strip(names: &[String], mode: StripMode) -> Vec<String> {
         .iter()
         .filter(|n| {
             let u = upper(n);
-            let marker = SESSION_MARKERS.contains(&u.as_str()) || (mode == StripMode::Broad && u.starts_with("CLAUDE_CODE_"));
+            let marker = SESSION_MARKERS.contains(&u.as_str()) || (mode == StripMode::Broad && u.starts_with("CLAUDE_CODE_") && u != GIT_BASH_PATH);
             marker || u == "AI_AGENT" || (in_claude_session && u == "NO_COLOR")
         })
         .cloned()
@@ -449,6 +453,8 @@ mod tests {
         assert_eq!(kept.keys().map(String::as_str).collect::<Vec<_>>(), ["CLAUDE_CODE_MAX_OUTPUT_TOKENS", "COLORTERM", "LANG", "PATH", "TERM"]);
         let broad = ClaudeCli::new("claude", env, StripMode::Broad).environment;
         assert!(!broad.contains_key("CLAUDE_CODE_MAX_OUTPUT_TOKENS"));
+        let git_bash = ["CLAUDE_CODE_GIT_BASH_PATH", "Claude_Code_Git_Bash_Path"].map(String::from);
+        assert!(env_names_to_strip(&git_bash, StripMode::Broad).is_empty(), "user setting, not a session marker");
         assert!(!broad.contains_key("CLAUDE_PID"), "Broad entfernt nie weniger als Markers");
     }
 
