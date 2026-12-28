@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.1.6 (2026-12-28)
+
+- Fix: Mehrere im Explorer kopierte Dateien landen beim Einsetzen als einzelne Pfade in der Kachel statt zusammengeklebt.
+
 ## 2.1.5 (2026-12-28)
 
 - Fix: Unter Windows finden Claude-Kacheln Git Bash wieder, wenn `CLAUDE_CODE_GIT_BASH_PATH` gesetzt ist. Vorher scheiterten Hooks mit „ParserError“.

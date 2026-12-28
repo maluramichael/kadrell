@@ -827,8 +827,23 @@ pub(crate) fn image_key() -> &'static [u8] {
     if cfg!(target_os = "windows") { b"v" } else { b"" }
 }
 
-/// Text hat Vorrang; ohne Text, aber mit Bild, geht die Bild-Taste hinaus, sonst nichts.
+/// Text wins, then copied files, then an image (sends the image key).
 pub(crate) fn paste_choice(item: &ClipboardItem, key: &'static [u8]) -> Paste {
+    // Without a text entry `item.text()` glues all copied paths together, so join them here.
+    let has_text = item.entries().iter().any(|e| matches!(e, gpui::ClipboardEntry::String(s) if !s.text().is_empty()));
+    let paths: Vec<String> = item
+        .entries()
+        .iter()
+        .filter_map(|e| match e {
+            gpui::ClipboardEntry::ExternalPaths(p) => Some(p.paths()),
+            _ => None,
+        })
+        .flatten()
+        .map(|p| quote_path(&p.to_string_lossy(), cfg!(windows)))
+        .collect();
+    if !has_text && !paths.is_empty() {
+        return Paste::Text(paths.join(" "));
+    }
     if let Some(text) = item.text().filter(|t| !t.is_empty()) {
         return Paste::Text(text);
     }
@@ -836,6 +851,27 @@ pub(crate) fn paste_choice(item: &ClipboardItem, key: &'static [u8]) -> Paste {
         return Paste::ImageKey(key);
     }
     Paste::Nothing
+}
+
+/// Single-quotes a path for the shell of a tile (PowerShell on Windows, POSIX elsewhere), only if it needs it.
+fn quote_path(path: &str, windows: bool) -> String {
+    let plain = |c: char| c.is_alphanumeric() || "/._-~+".contains(c) || (windows && "\\:".contains(c));
+    if path.chars().all(plain) {
+        return path.to_string();
+    }
+    if !windows {
+        return format!("'{}'", path.replace('\'', "'\\''"));
+    }
+    // PowerShell also ends a single-quoted string at typographic quotes; doubling escapes each of them.
+    let mut out = String::from("'");
+    for c in path.chars() {
+        if matches!(c, '\'' | '\u{2018}'..='\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
 }
 
 /// ⌘ auf dem Mac, Strg+Shift unter Windows (Strg allein gehört dem Terminal).
@@ -1498,6 +1534,27 @@ mod tests {
     #[test]
     fn empty_text_and_no_image_do_nothing() {
         assert_eq!(paste_choice(&ClipboardItem::new_string(String::new()), b"v"), Paste::Nothing);
+    }
+
+    fn files(paths: &[&str]) -> ClipboardItem {
+        let paths = gpui::ExternalPaths(paths.iter().map(PathBuf::from).collect::<Vec<_>>().into());
+        ClipboardItem { entries: vec![gpui::ClipboardEntry::ExternalPaths(paths)] }
+    }
+
+    #[test]
+    fn copied_files_arrive_as_separate_paths() {
+        assert_eq!(paste_choice(&files(&["/a/one.txt"]), b"v"), Paste::Text("/a/one.txt".into()));
+        assert_eq!(paste_choice(&files(&["/a/one.txt", "/a/two.txt"]), b"v"), Paste::Text("/a/one.txt /a/two.txt".into()));
+        assert_eq!(paste_choice(&files(&["/a b/one.txt", "/two"]), b"v"), Paste::Text("'/a b/one.txt' /two".into()));
+    }
+
+    #[test]
+    fn paths_are_quoted_for_the_shell() {
+        assert_eq!(quote_path(r"C:\Users\me\PROGRA~1\ü.txt", true), r"C:\Users\me\PROGRA~1\ü.txt");
+        assert_eq!(quote_path(r"C:\it's $x\a.txt", true), r"'C:\it''s $x\a.txt'");
+        assert_eq!(quote_path("C:\\it\u{2019}s", true), "'C:\\it\u{2019}\u{2019}s'");
+        assert_eq!(quote_path("/it's", false), r"'/it'\''s'");
+        assert_eq!(quote_path(r"/a\b", false), r"'/a\b'");
     }
 
     #[test]
