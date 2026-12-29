@@ -2607,7 +2607,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell"
-version = "2.4.3"
+version = "2.5.0"
 dependencies = [
  "embed-resource",
  "kadrell-app",
@@ -2621,7 +2621,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-accounts"
-version = "2.4.3"
+version = "2.5.0"
 dependencies = [
  "chrono",
  "kadrell-i18n",
@@ -2636,7 +2636,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-app"
-version = "2.4.3"
+version = "2.5.0"
 dependencies = [
  "async-channel",
  "chrono",
@@ -2656,6 +2656,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "raw-window-handle",
  "serde_json",
+ "sha2",
  "sysinfo 0.40.4",
  "windows 0.62.2",
  "windows-sys 0.61.2",
@@ -2663,7 +2664,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-claude"
-version = "2.4.3"
+version = "2.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2673,7 +2674,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-control"
-version = "2.4.3"
+version = "2.5.0"
 dependencies = [
  "kadrell-core",
  "libc",
@@ -2685,7 +2686,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-core"
-version = "2.4.3"
+version = "2.5.0"
 dependencies = [
  "plist",
  "serde",
@@ -2695,7 +2696,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-ext"
-version = "2.4.3"
+version = "2.5.0"
 dependencies = [
  "flate2",
  "libc",
@@ -2710,7 +2711,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-i18n"
-version = "2.4.3"
+version = "2.5.0"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -2721,7 +2722,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-models"
-version = "2.4.3"
+version = "2.5.0"
 dependencies = [
  "kadrell-claude",
  "kadrell-core",
@@ -2734,7 +2735,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-term"
-version = "2.4.3"
+version = "2.5.0"
 dependencies = [
  "alacritty_terminal",
  "async-channel",
@@ -2747,7 +2748,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-tray"
-version = "2.4.3"
+version = "2.5.0"
 dependencies = [
  "block2 0.6.2",
  "kadrell-i18n",

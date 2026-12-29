@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.5.0 (2026-12-29)
+
+- Feature: Unter Windows findet Kadrell neue Versionen jetzt selbst und installiert sie auf Klick. Laufende Sessions bleiben dabei offen, die neue Version startet mit dem nächsten Neustart.
+
 ## 2.4.3 (2026-12-29)
 
 - Fix: Mac: Wird eine Extension gestoppt oder abgeschaltet, während sie gerade Programme startet, laufen diese nicht mehr im Hintergrund weiter.

@@ -33,6 +33,17 @@ target\debug\kadrell.exe --profile tmp
 
 `tools/installer-windows.sh` builds the installer (Inno Setup 6), `tools/install-windows.sh` updates an existing installation.
 
+## Updates on Windows
+
+The app asks `https://kadrell.malura.de/download/latest-windows.json` (`version`, `url`, `sha256`, `notes`) at start and
+once a day, if "Check for updates" is on. The Mac has its own `latest.json`, so both release on their own schedule. A
+click on the pill downloads the installer, compares the checksum, moves the running `kadrell.exe` aside and runs the
+installer silently. Sessions keep running, the new version starts with the next restart. A copy that was not installed by
+the installer (`cargo build`) opens the download instead.
+
+`tools/release-windows.sh` builds installer, checksum and manifest into `target/dist-windows/`, `--upload` also copies them
+to the server. `KADRELL_DEV_MANIFEST=<url>` points the check at a local manifest for testing.
+
 ## Crates
 
 | Crate | Content |

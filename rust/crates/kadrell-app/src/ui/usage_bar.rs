@@ -70,9 +70,10 @@ pub struct BarCtl {
     pub fade: Option<Fade>,
 }
 
-/// Die Update-Taste: Versionsnummer und was ein Klick tut (Changelog und Download-Link zeigen).
+/// Die Update-Taste: Beschriftung (verfügbar, wird geladen, neu starten), Version für den Tooltip und was ein Klick tut.
 #[derive(Clone)]
 pub struct UpdatePill {
+    pub label: String,
     pub version: String,
     pub on_click: Handler,
 }
@@ -271,7 +272,7 @@ fn key_part(id: &'static str, label: String, fill: Option<Hsla>, region: Region,
 
 /// Die Update-Taste hat ihren eigenen Klick (`misc::update`), sie feuert beim Loslassen.
 fn update_part(u: &UpdatePill, k: f32) -> Part {
-    let label = trd!("%@ verfügbar", u.version.as_str());
+    let label = u.label.clone();
     let width = (text_width(&label, 10.) + 16.) * k + KEY_GAP;
     let h = u.on_click.clone();
     let pill = Pill::new("update", label).tooltip_text(Region::new(trd!("Update verfügbar"), Some(u.version.clone())).tooltip()).on_click(move |e, w, c| h(e, w, c));

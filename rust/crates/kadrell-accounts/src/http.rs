@@ -98,7 +98,7 @@ impl HttpClient for UreqClient {
         let mut body = Vec::new();
         resp.body_mut()
             .as_reader()
-            .take(10 * 1024 * 1024)
+            .take(200 * 1024 * 1024) // large enough for the Windows installer (`kadrell-app/src/misc/install.rs`)
             .read_to_end(&mut body)
             .map_err(|e| HttpError(e.to_string()))?;
         Ok(HttpResponse {

@@ -133,3 +133,19 @@ x-tab-lokale-modelle-7a03 = Lokale Modelle
 x-einstellungen-fuss-tabs-7a04 = Änderungen gelten sofort · 1 bis 6 wechselt den Tab · / sucht überall · Esc schließt
 
 x-andere-geraete-9d41 = Andere Geräte
+
+x-update-wird-geladen-7155 = { $arg1 } wird geladen
+
+x-update-pruefsumme-7155 = Die Prüfsumme stimmt nicht, nichts wurde verändert.
+
+x-update-nach-neustart-7155 = Die neue Version läuft nach einem Neustart.
+
+x-update-download-fehler-7155 = Download fehlgeschlagen: { $arg1 }
+
+x-update-installation-fehler-7155 = Installation fehlgeschlagen: { $arg1 }
+
+x-update-installiert-7155 = Kadrell { $arg1 } ist installiert
+
+x-update-neu-starten-7155 = Neu starten für { $arg1 }
+
+x-update-fehlgeschlagen-7155 = Update fehlgeschlagen
