@@ -163,9 +163,10 @@ pub fn status_spoken(c: &StatusCounts) -> String {
 
 /// Was die rechte Seite der Leiste zeigt. Passt sie nicht neben die linken Tasten, fällt in fester Reihenfolge etwas
 /// weg: erst die Einträge der Extensions (der linke zuerst), dann fable, 7d, der volle Kontoname, die Update-Taste, die
-/// Versionswarnung, der Tipp und 5h. Dann nimmt das Display die Kurzform und wird notfalls mit „…“ gekürzt, Lampe und
+/// Versionswarnung und 5h. Dann nimmt das Display die Kurzform und wird notfalls mit „…“ gekürzt, Lampe und
 /// Uhr bleiben. Reicht selbst das nicht, fällt als Letztes die Konto-Taste weg. Linke Tasten, „N warten“ und
-/// „N trennen“ bleiben immer.
+/// „N trennen“ bleiben immer. Der Tipp fällt nie weg (er gilt als gezeigt, sobald er gesetzt ist): vor allem anderen
+/// bricht er auf zwei Zeilen um, und was am Ende fehlt, wird zuerst ihm mit „…“ abgeschnitten.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BarPlan {
     /// So viele Einträge der Extensions bleiben, von rechts gezählt.
@@ -177,7 +178,9 @@ pub struct BarPlan {
     pub account: bool,
     pub update: bool,
     pub version: bool,
-    pub tip: bool,
+    pub wrap_tip: bool,
+    /// Um so viel (Pixel) wird der Tipp gekürzt, wenn alles andere schon weg ist.
+    pub tip_cut: f32,
     pub compact: bool,
     /// Um so viel (Pixel) wird der Text im Display gekürzt, wenn selbst die Kurzform nicht passt.
     pub shrink: f32,
@@ -194,7 +197,8 @@ impl BarPlan {
             account: true,
             update: true,
             version: true,
-            tip: true,
+            wrap_tip: false,
+            tip_cut: 0.,
             compact: false,
             shrink: 0.,
         }
@@ -209,21 +213,21 @@ impl BarPlan {
     }
 
     /// Schritte nach den Einträgen der Extensions, in der Reihenfolge, in der sie Platz schaffen.
-    const STEPS: [fn(&mut BarPlan); 8] = [
+    const STEPS: [fn(&mut BarPlan); 7] = [
         |p| p.fable = false,
         |p| p.weekly = false,
         |p| p.short_account = true,
         |p| p.update = false,
         |p| p.version = false,
-        |p| p.tip = false,
         |p| p.session = false,
         |p| p.compact = true,
     ];
 
-    /// Der vollständigste Plan, dessen rechte Seite (`width`) in `room` passt. Reicht auch die Kurzform nicht, kürzt
-    /// `shrink` den Displaytext um den Rest.
+    /// Der vollständigste Plan, dessen rechte Seite (`width`) in `room` passt. Reicht auch die Kurzform nicht, kürzen
+    /// `tip_cut` den Tipp und `shrink` den Displaytext um den Rest.
     pub fn fit(extensions: usize, room: f32, width: impl Fn(&BarPlan) -> f32) -> BarPlan {
         let mut plan = BarPlan::new(extensions);
+        plan.wrap_tip = width(&plan) > room;
         while plan.extensions > 0 && width(&plan) > room {
             plan.extensions -= 1;
         }
@@ -233,14 +237,19 @@ impl BarPlan {
             }
             step(&mut plan);
         }
-        plan.shrink = (width(&plan) - room).max(0.);
-        if width(&plan) <= room {
-            return plan;
+        plan.squeeze(room, &width);
+        if width(&plan) > room {
+            plan.account = false;
+            plan.squeeze(room, &width);
         }
-        plan.account = false;
-        plan.shrink = 0.;
-        plan.shrink = (width(&plan) - room).max(0.);
         plan
+    }
+
+    /// Verteilt, was noch zu viel ist: erst auf den Tipp, den Rest auf den Displaytext.
+    fn squeeze(&mut self, room: f32, width: &impl Fn(&BarPlan) -> f32) {
+        (self.tip_cut, self.shrink) = (0., 0.);
+        self.tip_cut = (width(self) - room).max(0.);
+        self.shrink = (width(self) - room).max(0.);
     }
 }
 
@@ -299,13 +308,14 @@ mod tests {
         assert_eq!(lamp(&counts(0, 0, 0, 0, 3)), Lamp::Off);
     }
 
-    /// Jeder Teil kostet 10, der kurze Kontoname 5, das Display 20 Text (Kurzform 10, `shrink` kürzt) plus 20 für
-    /// Tasten, Lampe und Uhr.
+    /// Jeder Teil kostet 10, der kurze Kontoname 5, der Tipp 20 (umbrochen 10, `tip_cut` kürzt bis 5), das Display
+    /// 20 Text (Kurzform 10, `shrink` kürzt) plus 20 für Tasten, Lampe und Uhr.
     fn width(p: &BarPlan) -> f32 {
         let usage = [p.session, p.weekly, p.fable].iter().filter(|x| **x).count();
-        let parts = p.extensions + usage + [p.update, p.version, p.tip].iter().filter(|x| **x).count();
+        let parts = p.extensions + usage + [p.update, p.version].iter().filter(|x| **x).count();
         let account = if !p.account { 0. } else if p.short_account { 5. } else { 10. };
-        parts as f32 * 10. + account + ((if p.compact { 10. } else { 20. }) - p.shrink).max(0.) + 20.
+        let tip = ((if p.wrap_tip { 10. } else { 20. }) - p.tip_cut).max(5.);
+        parts as f32 * 10. + account + tip + ((if p.compact { 10. } else { 20. }) - p.shrink).max(0.) + 20.
     }
 
     fn fit(room: f32) -> BarPlan {
@@ -314,23 +324,24 @@ mod tests {
 
     #[test]
     fn bar_plan_drop_order() {
-        assert_eq!(fit(130.), BarPlan::new(2));
+        assert_eq!(fit(140.), BarPlan::new(2));
+        assert!(fit(130.).wrap_tip && fit(130.).extensions == 2, "erst bricht der Tipp um");
         assert_eq!(fit(120.).extensions, 1);
-        assert_eq!(fit(110.), BarPlan::new(0));
+        assert_eq!(fit(110.), BarPlan { wrap_tip: true, ..BarPlan::new(0) });
         assert!(fit(100.).session && fit(100.).weekly && !fit(100.).fable);
         assert!(fit(90.).session && !fit(90.).weekly);
         assert!(fit(85.).short_account && fit(85.).update);
         assert!(!fit(75.).update && fit(75.).version);
-        assert!(!fit(65.).version && fit(65.).tip);
-        assert!(!fit(55.).tip && fit(55.).session);
-        assert!(!fit(45.).session && !fit(45.).compact);
-        assert!(fit(35.).compact && fit(35.).shrink == 0.);
-        assert_eq!(fit(30.).shrink, 5.);
+        assert!(!fit(65.).version && fit(65.).session);
+        assert!(!fit(55.).session && !fit(55.).compact);
+        assert!(fit(45.).compact && fit(45.).tip_cut == 0.);
+        assert!(fit(40.).tip_cut == 5. && fit(40.).shrink == 0.);
+        assert_eq!(fit(35.).shrink, 5.);
         assert!(fit(30.).account);
         let last = fit(20.);
         assert!(!last.account);
-        assert_eq!(last.shrink, 10.);
-        assert_eq!(width(&last), 20.);
+        assert_eq!(last.shrink, 15.);
+        assert_eq!(width(&last), 25., "Tipp, Lampe und Uhr bleiben");
     }
 
     #[test]

@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.5.4 (2026-12-29)
+
+- Fix: Der Tipp zu wartenden Sessions ist jetzt auch in schmalen Fenstern zu sehen.
+
 ## 2.5.3 (2026-12-29)
 
 - Fix: Der Tipp zu wartenden Sessions nennt jetzt das richtige Tastenkürzel, auch nach eigener Belegung.

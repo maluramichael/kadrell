@@ -27,6 +27,8 @@ pub type Handler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 const KEY_GAP: f32 = 4.;
 const EDGE: f32 = 6.;
 const SEAM: f32 = 2.;
+/// So schmal wird der Tipp höchstens, darunter bleibt nichts Lesbares.
+const TIP_MIN: f32 = 60.;
 /// Breite eines Zeichens relativ zur Schriftgröße (JetBrains Mono).
 const ADVANCE: f32 = 0.6;
 
@@ -204,7 +206,12 @@ fn module_with(id: impl Into<ElementId>, groups: Vec<Group>, face: Face, tip: Op
     let row = div().flex().items_center().h_full().px(px(10. * k)).gap(px(5. * k)).text_size(px(size)).whitespace_nowrap();
     let row = if face.bold { row.font_weight(FontWeight::BOLD) } else { row };
     let row = groups.into_iter().fold(row, |r, g| r.child(group_el(g)));
-    let mut el = div().id(id).flex().flex_none().items_center().h_full().child(row).child(v_seam(t));
+    framed(id, row, inner + 20. * k, tip, click, t)
+}
+
+/// Rahmen eines flachen Moduls um `content` (Breite samt Rand `width`): Fuge, Tooltip und Klick.
+fn framed(id: impl Into<ElementId>, content: impl IntoElement, width: f32, tip: Option<String>, click: Option<&Handler>, t: &Theme) -> Part {
+    let mut el = div().id(id).flex().flex_none().items_center().h_full().child(content).child(v_seam(t));
     if let Some(tip) = tip {
         el = el.tooltip(tooltip::text(tip));
     }
@@ -212,17 +219,33 @@ fn module_with(id: impl Into<ElementId>, groups: Vec<Group>, face: Face, tip: Op
         let h = h.clone();
         el = el.cursor_pointer().on_click(move |e, w, c| h(e, w, c));
     }
-    Part { width: SEAM + 20. * k + inner, el: el.into_any_element() }
+    Part { width: SEAM + width, el: el.into_any_element() }
+}
+
+/// Teilt am Leerzeichen, so dass die längere der beiden Zeilen möglichst kurz ist.
+fn two_lines(s: &str) -> Vec<&str> {
+    let split = s.match_indices(' ').map(|(i, _)| (&s[..i], &s[i + 1..]));
+    split.min_by_key(|(a, b)| a.chars().count().max(b.chars().count())).map_or_else(|| vec![s], |(a, b)| vec![a, b])
+}
+
+/// Der Tipp mit „×“: bei Platzmangel zweizeilig, dann je Zeile mit „…“ gekürzt, das „×“ bleibt.
+fn tip_part(b: &BarCtl, tip: &str, plan: &BarPlan, t: &Theme) -> Part {
+    let k = b.scale;
+    let size = 10.5 * k;
+    let lines = if plan.wrap_tip { two_lines(tip) } else { vec![tip] };
+    let natural = lines.iter().map(|l| text_width(l, size)).fold(0., f32::max);
+    let text_w = (natural - plan.tip_cut).max(natural.min(TIP_MIN * k));
+    let line = |l: &str| div().w_full().line_height(px(13. * k)).overflow_hidden().whitespace_nowrap().text_ellipsis().child(l.to_string());
+    let text = div().flex().flex_col().flex_none().w(px(text_w)).children(lines.into_iter().map(line));
+    let row = div().flex().items_center().h_full().px(px(10. * k)).gap(px(5. * k)).text_size(px(size)).text_color(t.waiting);
+    let region = Region::new(trd!("Tipp"), Some(tip.to_string()));
+    framed("tip", row.child(text).child("×"), text_w + 25. * k + text_width("×", size), Some(region.tooltip()), Some(&b.on_tip), t)
 }
 
 /// Links der Tasten: Tipp, dann die Versionswarnung (`noticeModuleParts`).
 fn notice_parts(b: &BarCtl, plan: &BarPlan, t: &Theme) -> Vec<Part> {
     let mut parts = Vec::new();
-    if let Some(tip) = b.tip.as_ref().filter(|_| plan.tip) {
-        let text = vec![vec![(format!("{tip}  ×"), t.waiting)]];
-        let region = Region::new(trd!("Tipp"), Some(tip.clone()));
-        parts.push(module_with("tip", text, Face { size: 10.5, bold: false }, Some(region.tooltip()), Some(&b.on_tip), t, b.scale));
-    }
+    parts.extend(b.tip.as_ref().map(|tip| tip_part(b, tip, plan, t)));
     if let Some(warning) = b.version_warning.as_ref().filter(|_| plan.version) {
         let text = vec![vec![(trd!("claude alt · claude update"), t.waiting)]];
         let region = Region::new(trd!("Ältere claude-Version"), Some(warning.clone()));
@@ -563,8 +586,16 @@ pub(crate) mod tests {
         assert!(none.is_empty());
         let b = BarCtl { tip: Some("Hinweis".into()), version_warning: Some("alt".into()), ..test_ctl() };
         assert_eq!(notice_parts(&b, &BarPlan::new(0), &t).len(), 2);
-        let tight = BarPlan { tip: false, version: false, ..BarPlan::new(0) };
-        assert!(notice_parts(&b, &tight, &t).is_empty(), "bei Platzmangel fallen sie weg");
+        let tight = BarPlan { version: false, wrap_tip: true, tip_cut: 10_000., ..BarPlan::new(0) };
+        let parts = notice_parts(&b, &tight, &t);
+        assert_eq!(parts.len(), 1, "bei Platzmangel fällt nur die Warnung weg, der Tipp bleibt");
+        assert!(parts[0].width > 0.);
+    }
+
+    #[test]
+    fn the_tip_wraps_into_two_balanced_lines() {
+        assert_eq!(two_lines("eins zwei drei vier"), ["eins zwei", "drei vier"]);
+        assert_eq!(two_lines("Hinweis"), ["Hinweis"]);
     }
 
     #[test]
