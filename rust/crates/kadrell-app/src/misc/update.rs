@@ -1,6 +1,6 @@
-//! Update-Prüfung (Swift: `Services/UpdateChecker.swift`): nur die Prüfung und eine Pille in der Leiste, nie Download
-//! oder Installation. Das Netz wird nur berührt, wenn die Einstellung „Nach Updates suchen“ es erlaubt; Tests laufen mit
-//! einem Fake statt mit dem Netz.
+//! Update-Prüfung (Swift: `Services/UpdateChecker.swift`): Prüfung und Pille in der Leiste; installiert wird nur unter
+//! Windows und erst auf Klick (`install.rs`). Das Netz wird nur berührt, wenn die Einstellung „Nach Updates suchen“ es
+//! erlaubt; Tests laufen mit einem Fake statt mit dem Netz.
 
 use std::time::Duration;
 
@@ -8,8 +8,13 @@ use kadrell_accounts::{HttpClient, HttpRequest, Method};
 use kadrell_claude::cli::parse_version;
 use serde_json::Value;
 
-/// `/download/latest.json`, wie `tools/release.sh` es neben jedem Download ablegt.
-pub const MANIFEST_URL: &str = "https://kadrell.malura.de/download/latest.json";
+/// The manifest of this system. Mac and Windows are released at different times, so each has its own version:
+/// `latest.json` comes from `tools/release.sh`, `latest-windows.json` from `rust/tools/release-windows.sh`.
+pub const MANIFEST_URL: &str =
+    if cfg!(windows) { "https://kadrell.malura.de/download/latest-windows.json" } else { "https://kadrell.malura.de/download/latest.json" };
+
+/// Test hook: ask this manifest instead, for example a local one.
+const MANIFEST_ENV: &str = "KADRELL_DEV_MANIFEST";
 
 /// Wie oft nach dem Start erneut geprüft wird.
 pub const INTERVAL: Duration = Duration::from_secs(86_400);
@@ -43,14 +48,14 @@ pub fn is_newer(a: &str, b: &str) -> bool {
     }
 }
 
-/// Eine Vorabversion (0.x) steht in keinem Download: `latest.json` bezieht sich auf die veröffentlichte Mac-App, ein
+/// Eine Vorabversion (0.x) steht in keinem Download: das Manifest bezieht sich auf die veröffentlichte App, ein
 /// Vergleich damit wäre immer „neuer“ und bliebe ein falscher Alarm.
 pub fn is_prerelease(current: &str) -> bool {
     parse_version(current).is_some_and(|(major, _, _)| major == 0)
 }
 
-/// Only the Mac app is published: `latest.json` names a DMG, which is no update for any other system.
-const PUBLISHED: bool = cfg!(target_os = "macos");
+/// Published for the Mac (DMG) and for Windows (installer), nothing for other systems.
+const PUBLISHED: bool = cfg!(any(target_os = "macos", windows));
 
 /// Eine Prüfung. `allowed` ist die Einstellung `checkForUpdates`: ohne sie bleibt das Netz unberührt und es gibt kein
 /// Update. `Ok(None)`: aktuell. `Err`: Netz oder Antwort unbrauchbar (der Aufrufer behält den bisherigen Stand).
@@ -58,15 +63,16 @@ pub fn check(client: &dyn HttpClient, allowed: bool, current: &str) -> Result<Op
     if !PUBLISHED {
         return Ok(None);
     }
-    ask(client, allowed, current)
+    let url = std::env::var(MANIFEST_ENV).unwrap_or_else(|_| MANIFEST_URL.into());
+    ask(client, &url, allowed, current)
 }
 
 /// [`check`] without the platform gate, so that the tests cover it on every system.
-fn ask(client: &dyn HttpClient, allowed: bool, current: &str) -> Result<Option<UpdateManifest>, String> {
+fn ask(client: &dyn HttpClient, url: &str, allowed: bool, current: &str) -> Result<Option<UpdateManifest>, String> {
     if !allowed || is_prerelease(current) {
         return Ok(None);
     }
-    let request = HttpRequest { method: Method::Get, url: MANIFEST_URL.into(), headers: Vec::new(), body: None, timeout: Duration::from_secs(15) };
+    let request = HttpRequest { method: Method::Get, url: url.into(), headers: Vec::new(), body: None, timeout: Duration::from_secs(15) };
     let response = client.send(&request).map_err(|e| e.to_string())?;
     if response.status != 200 {
         return Err(format!("latest.json: HTTP {}", response.status));
@@ -126,15 +132,15 @@ mod tests {
     #[test]
     fn a_newer_manifest_is_reported_and_an_equal_one_is_not() {
         let fake = Fake::ok(BODY);
-        assert_eq!(ask(&fake, true, "1.89.0").unwrap().map(|m| m.version), Some("1.90.0".to_string()));
-        assert_eq!(ask(&fake, true, "1.90.0").unwrap(), None);
+        assert_eq!(ask(&fake, MANIFEST_URL, true, "1.89.0").unwrap().map(|m| m.version), Some("1.90.0".to_string()));
+        assert_eq!(ask(&fake, MANIFEST_URL, true, "1.90.0").unwrap(), None);
         assert_eq!(fake.calls.lock().unwrap().as_slice(), [MANIFEST_URL, MANIFEST_URL]);
     }
 
     #[test]
     fn the_network_stays_untouched_when_the_setting_forbids_it() {
         let fake = Fake::ok(BODY);
-        assert_eq!(ask(&fake, false, "0.1.0").unwrap(), None);
+        assert_eq!(ask(&fake, MANIFEST_URL, false, "0.1.0").unwrap(), None);
         assert!(fake.calls.lock().unwrap().is_empty());
     }
 
@@ -142,17 +148,17 @@ mod tests {
     fn a_prerelease_build_never_asks() {
         let fake = Fake::ok(BODY);
         assert!(is_prerelease("0.1.0") && !is_prerelease("1.0.0") && !is_prerelease("kaputt"));
-        assert_eq!(ask(&fake, true, "0.1.0").unwrap(), None);
+        assert_eq!(ask(&fake, MANIFEST_URL, true, "0.1.0").unwrap(), None);
         assert!(fake.calls.lock().unwrap().is_empty());
     }
 
     #[test]
     fn failures_are_errors_not_updates() {
         let down = Fake { reply: Err(HttpError("offline".into())), calls: Mutex::new(Vec::new()) };
-        assert!(ask(&down, true, "1.0.0").is_err());
+        assert!(ask(&down, MANIFEST_URL, true, "1.0.0").is_err());
         let missing = Fake { reply: Ok(HttpResponse { status: 404, ..HttpResponse::default() }), calls: Mutex::new(Vec::new()) };
-        assert!(ask(&missing, true, "1.0.0").unwrap_err().contains("404"));
-        assert!(ask(&Fake::ok("{}"), true, "1.0.0").is_err());
+        assert!(ask(&missing, MANIFEST_URL, true, "1.0.0").unwrap_err().contains("404"));
+        assert!(ask(&Fake::ok("{}"), MANIFEST_URL, true, "1.0.0").is_err());
     }
 
     #[test]

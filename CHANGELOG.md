@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.5.0 (2026-12-29)
+
+- Feature: Unter Windows findet Kadrell neue Versionen jetzt selbst und installiert sie auf Klick. Laufende Sessions bleiben dabei offen, die neue Version startet mit dem nächsten Neustart.
+
 ## 2.4.2 (2026-12-29)
 
 - Fix: Auch im Gruppen-Dialog und beim Startordner in den Einstellungen finden abgekürzte Pfade versteckte Ordner, wenn du den Punkt mittippst, zum Beispiel `~/.config/kad`.

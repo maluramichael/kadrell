@@ -133,3 +133,19 @@ x-tab-lokale-modelle-7a03 = Local models
 x-einstellungen-fuss-tabs-7a04 = Changes apply immediately · 1 to 6 switch tabs · / searches everywhere · Esc closes
 
 x-andere-geraete-9d41 = Other devices
+
+x-update-wird-geladen-7155 = Downloading { $arg1 }
+
+x-update-pruefsumme-7155 = The checksum does not match, nothing was changed.
+
+x-update-nach-neustart-7155 = The new version runs after a restart.
+
+x-update-download-fehler-7155 = Download failed: { $arg1 }
+
+x-update-installation-fehler-7155 = Installation failed: { $arg1 }
+
+x-update-installiert-7155 = Kadrell { $arg1 } is installed
+
+x-update-neu-starten-7155 = Restart for { $arg1 }
+
+x-update-fehlgeschlagen-7155 = Update failed

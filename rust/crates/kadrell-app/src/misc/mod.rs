@@ -9,12 +9,14 @@ pub mod empty;
 pub mod help;
 pub mod help_view;
 pub mod idle;
+pub mod install;
 pub mod open;
 pub mod procs;
 pub mod update;
 pub mod whats_new;
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 
 use gpui::{App, AppContext, Context, Div, Entity, InteractiveElement, KeyBinding, Window, actions};
 use kadrell_accounts::UreqClient;
@@ -61,8 +63,12 @@ pub struct Misc {
     pub confirm: Option<Entity<ConfirmDialog>>,
     queue: VecDeque<Pending>,
     action: Option<ShellAction>,
-    /// Neuere Version laut `latest.json`, Pille in der Leiste.
+    /// Neuere Version laut Manifest, Pille in der Leiste.
     pub update: Option<UpdateManifest>,
+    /// Windows: an installer is being downloaded or runs.
+    installing: bool,
+    /// Windows: this version is on disk, a restart runs it.
+    installed: Option<String>,
     /// Claude-Sessions, die interaktiv in anderen Terminals laufen (Hinweis im Leerzustand).
     pub other_interactive: usize,
     idle: IdleTracker,
@@ -70,7 +76,7 @@ pub struct Misc {
 
 impl Misc {
     pub fn new() -> Misc {
-        Misc { help: None, confirm: None, queue: VecDeque::new(), action: None, update: None, other_interactive: 0, idle: IdleTracker::default() }
+        Misc { help: None, confirm: None, queue: VecDeque::new(), action: None, update: None, installing: false, installed: None, other_interactive: 0, idle: IdleTracker::default() }
     }
 
     /// Hält ein Dialog der restlichen Funktionen die Tastatur?
@@ -287,23 +293,72 @@ impl Shell {
         .detach();
     }
 
-    /// Klick auf die Pille: Changelog-Zeilen der neuen Version, „Herunterladen“ öffnet die Seite im Browser.
+    /// Klick auf die Pille: Changelog-Zeilen der neuen Version. Eine installierte Windows-App installiert sie selbst,
+    /// sonst öffnet „Herunterladen“ die Seite im Browser. Ist sie schon installiert, folgt der Neustart (mit derselben
+    /// Rückfrage wie immer, solange Sessions laufen).
     pub(crate) fn show_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(m) = self.misc.update.clone() else { return };
-        let url = m.url.clone();
-        let spec = Spec { title: trd!("Kadrell %@ verfügbar", m.version.clone()), text: update::dialog_text(&m), button: trd!("Herunterladen"), destructive: false, notice: false, ask: None };
-        let open = Box::new(move |_: &mut Shell, _: &mut Window, _: &mut Context<Shell>| {
-            if let Err(e) = open::run(&open::Opening::Url(url)) {
-                eprintln!("kadrell: {e}");
+        if self.misc.installing {
+            return;
+        }
+        if self.misc.installed.as_ref() == Some(&m.version) {
+            return self.restart(window, cx);
+        }
+        let exe = std::env::current_exe().ok().filter(|exe| install::is_installed(exe));
+        let button = if exe.is_some() { trd!("Installieren") } else { trd!("Herunterladen") };
+        let spec = Spec { title: trd!("Kadrell %@ verfügbar", m.version.clone()), text: update::dialog_text(&m), button, destructive: false, notice: false, ask: None };
+        let action: ShellAction = match exe {
+            Some(exe) => Box::new(move |shell, window, cx| shell.install_update(m, exe, window, cx)),
+            None => Box::new(move |_, _, _| {
+                if let Err(e) = open::run(&open::Opening::Url(m.url)) {
+                    eprintln!("kadrell: {e}");
+                }
+            }),
+        };
+        self.ask(spec, Some(action), window, cx);
+    }
+
+    /// Download and install in the background, sessions keep running. Then offer the restart.
+    fn install_update(&mut self, m: UpdateManifest, exe: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.misc.installing = true;
+        cx.notify();
+        let version = m.version.clone();
+        let work = std::env::temp_dir().join(format!("kadrell-update-{}", std::process::id()));
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx.background_executor().spawn(async move { install::install(&UreqClient, &m, &exe, &work, install::run_installer) }).await;
+            let _ = this.update_in(cx, |shell, window, cx| shell.update_installed(version, result, window, cx));
+        })
+        .detach();
+    }
+
+    fn update_installed(&mut self, version: String, result: Result<(), String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.misc.installing = false;
+        cx.notify();
+        match result {
+            Ok(()) => {
+                let spec = Spec { title: trd!("Kadrell %@ ist installiert", version.clone()), text: trd!("Die neue Version läuft nach einem Neustart."), button: trd!("Neu starten"), destructive: false, notice: false, ask: None };
+                self.misc.installed = Some(version);
+                self.ask(spec, Some(Box::new(|shell, window, cx| shell.restart(window, cx))), window, cx);
             }
-        });
-        self.ask(spec, Some(open), window, cx);
+            Err(e) => {
+                eprintln!("kadrell: update: {e}");
+                self.tell(trd!("Update fehlgeschlagen"), e, trd!("OK"), window, cx);
+            }
+        }
     }
 
     /// Die Pille für die Leiste, `None` ohne neuere Version.
     pub(crate) fn update_pill(&self, cx: &mut Context<Self>) -> Option<crate::ui::usage_bar::UpdatePill> {
         let m = self.misc.update.as_ref()?;
-        Some(crate::ui::usage_bar::UpdatePill { version: m.version.clone(), on_click: std::rc::Rc::new(cx.listener(|this, _, window, cx| this.show_update(window, cx))) })
+        let version = m.version.clone();
+        let label = if self.misc.installing {
+            trd!("%@ wird geladen", version.clone())
+        } else if self.misc.installed.as_ref() == Some(&version) {
+            trd!("Neu starten für %@", version.clone())
+        } else {
+            trd!("%@ verfügbar", version.clone())
+        };
+        Some(crate::ui::usage_bar::UpdatePill { label, version, on_click: std::rc::Rc::new(cx.listener(|this, _, window, cx| this.show_update(window, cx))) })
     }
 
     // MARK: Hintergrund-Sessions übernehmen
