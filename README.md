@@ -8,11 +8,12 @@
 
 **Every Claude Code and Codex session in one window, kept visible and usable.**
 
-Kadrell is a macOS app for people who run a lot of Claude Code, Codex or Pi sessions at once across several projects. A tree on the left groups sessions by project with a status dot each; the terminals sit on the right in a grid, stack or zoom. No server, no account, no tracking. Kadrell starts the agents itself as child processes. It is written in Rust and shares its code with a Windows version that has no download yet.
+Kadrell is an app for macOS and Windows for people who run a lot of Claude Code, Codex or Pi sessions at once across several projects. A tree on the left groups sessions by project with a status dot each; the terminals sit on the right in a grid, stack or zoom. No server, no account, no tracking. Kadrell starts the agents itself as child processes. It is written in Rust, one code base for both systems.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Platform: macOS 15+](https://img.shields.io/badge/Platform-macOS%2015%2B-lightgrey.svg)](https://kadrell.malura.de)
-[![Download](https://img.shields.io/badge/Download-DMG-blue.svg)](https://kadrell.malura.de/download/Kadrell.dmg)
+[![Platform: macOS 15+ | Windows 11](https://img.shields.io/badge/Platform-macOS%2015%2B%20%7C%20Windows%2011-lightgrey.svg)](https://kadrell.malura.de)
+[![Download for macOS](https://img.shields.io/badge/Download-macOS-blue.svg)](https://kadrell.malura.de/download/Kadrell.dmg)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows-blue.svg)](https://kadrell.malura.de/download/Kadrell-Setup.exe)
 
 ![Grid layout](https://kadrell.malura.de/screenshots/grid.png)
 
@@ -59,7 +60,11 @@ Kadrell keeps them all in a single window:
 
 Grab the signed, notarized build from [kadrell.malura.de/download/Kadrell.dmg](https://kadrell.malura.de/download/Kadrell.dmg) and drag Kadrell into Applications. It needs macOS 15 or newer and runs on Apple Silicon. Older builds stay available at [kadrell.malura.de/download/](https://kadrell.malura.de/download/).
 
-### Homebrew
+### Windows
+
+Download [Kadrell-Setup.exe](https://kadrell.malura.de/download/Kadrell-Setup.exe) and run it. It needs Windows 11, 64 bit, installs for your user without admin rights and updates from inside the app. The installer is not signed: if Windows warns you on start, choose "More info" and then "Run anyway".
+
+### Homebrew (macOS)
 
 ```bash
 brew install --cask maluramichael/tap/kadrell
@@ -69,7 +74,7 @@ Same DMG, installed into Applications. Kadrell updates itself, so `brew upgrade`
 
 ### Build from source
 
-Requirements: macOS 15 and [rustup](https://rustup.rs), which installs the pinned toolchain on its own.
+On a Mac you need macOS 15 and [rustup](https://rustup.rs), which installs the pinned toolchain on its own.
 
 ```bash
 cd rust
@@ -82,7 +87,7 @@ Structure, tests and the Windows build are described in [rust/README.md](rust/RE
 
 ## Keyboard shortcuts
 
-Defaults follow tmux and are rebindable in settings (⌘,).
+Defaults follow tmux and are rebindable in settings (⌘,). The table shows the Mac keys. On Windows `⌘` and `⌥` are `Alt` and a new session is `Ctrl+N`; where two shortcuts would collide (tiles 1 to 9, for example) Windows uses `Alt+Shift`, and `Alt+F1` lists them all.
 
 | Shortcut | Action |
 | --- | --- |
@@ -96,7 +101,7 @@ Defaults follow tmux and are rebindable in settings (⌘,).
 | `⌘⇧H` | Search all past Claude sessions by title and your own prompts, ⏎ resumes in its folder |
 | `⌘B` | Toggle the tree |
 | `⌘L` | Cycle layout |
-| `⌘Esc` | Close the focused tile |
+| `⌥Esc` | Close the focused tile |
 | `⌘W` | Close the focused session |
 | `⌘⇧T` / `⌘⇧W` | Open / close an extra window |
 | `⌥←↑→↓` | Move focus |
