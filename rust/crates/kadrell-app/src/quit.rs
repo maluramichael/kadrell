@@ -90,7 +90,7 @@ impl Shell {
             return;
         }
         self.show_main_window(window, cx);
-        window.activate_window();
+        crate::background::raise(window);
         self.quit.pending = true;
         let job = self.state.poll_job();
         cx.spawn_in(window, async move |this, cx| {

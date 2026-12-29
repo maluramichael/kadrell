@@ -3,6 +3,7 @@
 #![allow(dead_code)] // Theme: nicht alle Felder werden schon benutzt.
 
 mod appearance;
+mod background;
 mod bar_wire;
 mod cli_wire;
 mod ext;
@@ -33,7 +34,6 @@ use gpui::{
     App, Context, Entity, FocusHandle, Focusable, Global, IntoElement, KeyDownEvent, MouseDownEvent, Render, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, size,
 };
-use gpui_platform::application;
 
 use kadrell_control::ControlServer;
 use kadrell_ext::manager::ExtensionManager;
@@ -650,7 +650,7 @@ pub fn run(profile_name: Option<String>) -> i32 {
     };
     let title_profile = state.profile.clone();
     lang::apply_at_start(&state.settings);
-    let app = application();
+    let app = background::application();
     let window_slot = tray_wire::install_reopen(&app);
     app.run(move |cx: &mut App| {
         kadrell_term::fonts::load(cx);
@@ -679,7 +679,7 @@ pub fn run(profile_name: Option<String>) -> i32 {
             window_min_size: Some(size(px(windows::frame::MIN_SIZE.0), px(windows::frame::MIN_SIZE.1))),
             ..Default::default()
         };
-        let handle = cx.open_window(options, |window, cx| cx.new(|cx| Shell::new(window, cx, state, jobs, server, ext))).unwrap();
+        let handle = cx.open_window(background::window_options(options), |window, cx| cx.new(|cx| Shell::new(window, cx, state, jobs, server, ext))).unwrap();
         window_slot.set(Some(handle));
         cx.on_app_quit(move |cx| {
             let _ = handle.update(cx, |shell, _, _| {
@@ -704,7 +704,7 @@ pub fn run(profile_name: Option<String>) -> i32 {
             shell.restore_windows(cx);
         });
         signals::quit_on(cx, signals);
-        cx.activate(true);
+        background::activate_app(cx);
     });
     0
 }

@@ -26,7 +26,9 @@ impl Native {
     }
 
     pub fn show(&self, window: &mut Window, cx: &mut App) {
-        show(self.hwnd, window, cx);
+        if !crate::background::enabled() {
+            show(self.hwnd, window, cx);
+        }
     }
 }
 

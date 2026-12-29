@@ -45,6 +45,7 @@ impl Sandbox {
             .args(["-c", "ulimit -Sn 256; exec \"$0\" --profile tmp", env!("CARGO_BIN_EXE_kadrell")])
             .env("HOME", self.root.join("home"))
             .env("TMPDIR", self.root.join("tmp"))
+            .env("KADRELL_BACKGROUND", "1") // never takes the focus from the person at the Mac
             .env_remove("KADRELL_SOCKET")
             .stdin(Stdio::null())
             .stdout(Stdio::null())

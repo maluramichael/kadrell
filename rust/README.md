@@ -18,6 +18,11 @@ open -n target/bundle/Kadrell.app --args --profile tmp         # throwaway profi
 
 `runtime_shaders` compiles the Metal shaders at start. Leave it out if Xcode's Metal toolchain is installed.
 
+`KADRELL_BACKGROUND=1` keeps an instance out of the way: no Dock icon, no focus, no visible window, while sessions and
+control channel work as usual. Every test or script that starts the app sets it
+(`open -g -n --env KADRELL_BACKGROUND=1 target/bundle/Kadrell.app --args --profile tmp`); leave it out only to look at the
+window, for example for a screenshot.
+
 ## Build on Windows
 
 ```powershell

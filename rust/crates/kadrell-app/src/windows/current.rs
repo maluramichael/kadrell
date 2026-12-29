@@ -85,7 +85,7 @@ pub fn forward(shell: &gpui::Entity<Shell>, from: usize, action: Box<dyn Action>
     let Some(main) = main else { return };
     let _ = cx.update_window(main, |_, window, cx| {
         if dialog {
-            window.activate_window();
+            crate::background::raise(window);
         }
         window.dispatch_action(action, cx);
     });

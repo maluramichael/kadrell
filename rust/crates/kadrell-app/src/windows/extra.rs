@@ -484,5 +484,5 @@ pub fn open(shell: &Entity<Shell>, index: usize, title: String, cascade: Option<
         ..Default::default()
     };
     let shell = shell.clone();
-    cx.open_window(options, move |window, cx| cx.new(|cx| ExtraWindow::new(shell, index, window, cx))).ok().map(Into::into)
+    cx.open_window(crate::background::window_options(options), move |window, cx| cx.new(|cx| ExtraWindow::new(shell, index, window, cx))).ok().map(Into::into)
 }
