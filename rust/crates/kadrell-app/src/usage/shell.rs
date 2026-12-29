@@ -14,7 +14,7 @@ use kadrell_core::SessionStatus;
 use kadrell_i18n::trd;
 
 use super::backend::HubGlobal;
-use super::hub::{Config, Hub, Notice, Step, state_from};
+use super::hub::{Config, Hub, Notice, Share, Step, state_from};
 use super::lang;
 use super::logic::{StatusCounts, UsageShown};
 use crate::Shell;
@@ -61,7 +61,8 @@ impl UsageUi {
             Hub::fake(now)
         } else {
             let accounts = state_from(state.settings.accounts_index().as_deref(), state.settings.active_account_id());
-            Hub::system(accounts, state.profile.dir.join("usage-history.jsonl"), &config(state), now)
+            let share = Share::new(&state.env.home, &state.env.config_dir(), state.profile.temporary);
+            Hub::system(accounts, state.profile.dir.join("usage-history.jsonl"), share, &config(state), now)
         };
         UsageUi { hub: Arc::new(hub), history: Arc::new(Mutex::new(SessionHistory::default())), stats: None, notice: None, notice_kind: None, pending: VecDeque::new(), pressed: None, count_up: Default::default() }
     }
@@ -209,6 +210,13 @@ impl Shell {
                 Item::Entry(format!("{}{label}", mark(m.active)), Cmd::Account(AccountCmd::Switch(m.id.clone())))
             })
             .collect();
+        if !view.others.is_empty() {
+            if !items.is_empty() {
+                items.push(Item::Separator);
+            }
+            items.push(Item::Off(format!("    {}", trd!("Andere Geräte"))));
+            items.extend(view.others.iter().map(|(name, detail)| Item::Off(format!("    {name}   {detail}"))));
+        }
         items.push(Item::Separator);
         let auto = self.state.settings.autoswitch_enabled();
         items.push(Item::Entry(format!("{}{}", mark(auto), trd!("Automatisch wechseln bei Limit")), Cmd::Account(AccountCmd::ToggleAutoswitch)));
@@ -325,10 +333,15 @@ impl Shell {
         false
     }
 
-    /// Für Screenshots ohne Eingabe: `KADRELL_DEV_OVERLAY=stats`; `KADRELL_DEV_NOTICE=autoswitch|pace|none` zeigt eine Meldung.
+    /// Für Screenshots ohne Eingabe: `KADRELL_DEV_OVERLAY=stats|accounts`; `KADRELL_DEV_NOTICE=autoswitch|pace|none` zeigt eine Meldung.
     fn open_stats_from_env(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if std::env::var("KADRELL_DEV_OVERLAY").as_deref() == Ok("stats") {
-            self.open_stats(window, cx);
+        match std::env::var("KADRELL_DEV_OVERLAY").as_deref() {
+            Ok("stats") => self.open_stats(window, cx),
+            Ok("accounts") => {
+                let at = gpui::point(window.viewport_size().width - gpui::px(330.), gpui::px(30.));
+                self.open_account_menu(at, cx);
+            }
+            _ => {}
         }
         let notice = match std::env::var("KADRELL_DEV_NOTICE").as_deref() {
             Ok("autoswitch") => Some(Notice::AutoSwitched("ben@example.org".into())),

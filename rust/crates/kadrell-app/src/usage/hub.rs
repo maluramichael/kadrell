@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use chrono::Local;
 use kadrell_accounts::{
-    Account, AccountEvent, AccountService, AccountSettings, AccountsState, HttpClient, LimitSource, MenuItem, Outcome, PaceWarning,
-    PaceWatch, SecretStore, Usage, UsageHistory, UsageSample, UsageService, fetch_profile, live_token,
+    ALL_FILE, Account, AccountEvent, AccountService, AccountSettings, AccountsState, CachedUsage, HttpClient, LimitSource,
+    LiveLogin, MenuItem, OWN_FILE, Outcome, PaceWarning, PaceWatch, SecretStore, Usage, UsageHistory, UsageSample,
+    UsageService, account_key, claude_json_email, claude_json_path, fetch_profile, live_token, merge_menu, own_file, parse_all,
 };
 
 use super::fake::Fake;
@@ -72,6 +73,8 @@ pub struct View {
     /// Hat der aktive Account ein 5-Stunden-Limit? Ohne (Ultra) entfällt der 5h-Wert.
     pub show_session: bool,
     pub menu: Vec<MenuItem>,
+    /// Konten anderer Geräte ohne eigenen Slot: Name und Stand (aus `usage-alle.json`).
+    pub others: Vec<(String, String)>,
     pub accounts: Vec<AccountRow>,
     pub active_id: Option<String>,
     pub current_email: Option<String>,
@@ -79,6 +82,11 @@ pub struct View {
 }
 
 impl View {
+    /// Gibt es etwas für das Konto-Menü? Sonst hat die Leiste keine Konto-Taste.
+    pub fn has_accounts(&self) -> bool {
+        !self.menu.is_empty() || !self.others.is_empty()
+    }
+
     /// Titel des aktiven Kontos für die Konto-Taste, leer solange es keine Konten gibt.
     pub fn active_title(&self) -> Option<String> {
         self.menu.iter().find(|m| m.active).map(|m| m.title.clone())
@@ -101,6 +109,22 @@ pub struct Step {
     pub auto_switched: bool,
 }
 
+/// Austausch der Nutzung mit anderen Geräten (`docs/usage-files.md`).
+#[derive(Clone, Debug)]
+pub struct Share {
+    /// Datenordner von Claude Code.
+    dir: PathBuf,
+    claude_json: PathBuf,
+    /// Aus einem Wegwerfprofil wird nie geschrieben.
+    write: bool,
+}
+
+impl Share {
+    pub fn new(home: &str, config_dir: &str, temporary: bool) -> Share {
+        Share { dir: config_dir.into(), claude_json: claude_json_path(home, config_dir), write: !temporary }
+    }
+}
+
 #[derive(Default)]
 struct Timing {
     started: bool,
@@ -118,6 +142,7 @@ pub struct Hub {
     http: Arc<dyn HttpClient>,
     secrets: Arc<dyn SecretStore>,
     fake: Option<Fake>,
+    share: Option<Share>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -126,10 +151,13 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl Hub {
     /// Mit dem Speicher des Systems und echtem Netz. `state` kommt aus den Einstellungen des Profils.
-    pub fn system(state: AccountsState, history_path: PathBuf, cfg: &Config, now: f64) -> Hub {
+    pub fn system(state: AccountsState, history_path: PathBuf, share: Share, cfg: &Config, now: f64) -> Hub {
         let http: Arc<dyn HttpClient> = Arc::new(kadrell_accounts::UreqClient);
         let secrets: Arc<dyn SecretStore> = Arc::from(kadrell_accounts::default_secret_store());
-        Hub::with(state, history_path, cfg, now, http, secrets, None)
+        let mut hub = Hub::with(state, history_path, cfg, now, http, secrets, None);
+        hub.share = Some(share);
+        hub.publish(now, cfg.lang);
+        hub
     }
 
     /// Erfundene Konten und Werte, kein Netz, kein Speicher des Systems (`KADRELL_DEV_USAGE=fake`).
@@ -171,6 +199,7 @@ impl Hub {
             http,
             secrets,
             fake,
+            share: None,
         };
         hub.publish(now, cfg.lang);
         hub
@@ -288,6 +317,7 @@ impl Hub {
     /// Rückmeldungen des Kontendienstes: Verlauf, Speichern, Wechsel.
     fn collect_events(&self, now: f64, cfg: &Config, step: &mut Step) {
         let events = lock(&self.service).take_events();
+        let any = !events.is_empty();
         let mut changed = false;
         let mut switched = false;
         for event in events {
@@ -309,6 +339,27 @@ impl Hub {
         if changed || switched {
             step.persist = Some(self.persisted());
         }
+        if any {
+            self.write_share(cfg.lang);
+        }
+    }
+
+    /// Schreibt `usage.json` für andere Geräte: nach jeder Messung und jeder Änderung an den Konten.
+    fn write_share(&self, lang: kadrell_accounts::Lang) {
+        let Some(share) = self.share.as_ref().filter(|s| s.write) else { return };
+        let (slots, active) = {
+            let service = lock(&self.service);
+            (service.accounts().to_vec(), service.active_id().map(str::to_string))
+        };
+        // Ohne aktiven Slot zählt das angemeldete Konto: E-Mail aus `.claude.json`, Werte der letzten Abfrage.
+        let login = active.is_none().then(|| std::fs::read(&share.claude_json).ok().and_then(|d| claude_json_email(&d))).flatten();
+        let live = login.as_deref().and_then(|email| {
+            let usage = lock(&self.usage);
+            Some(LiveLogin { email, usage: CachedUsage::from_usage(usage.usage(), usage.measured_at()?) })
+        });
+        let data = own_file(&slots, active.as_deref(), live, lang);
+        // Scheitert das Schreiben, sehen andere Geräte den alten Stand, die nächste Messung versucht es wieder.
+        let _ = kadrell_core::json_file::write_atomic(&share.dir.join(OWN_FILE), &data);
     }
 
     /// Der aktive Account hat gewechselt: die Leiste zeigt sofort dessen letzten Stand, danach wird live nachgefragt.
@@ -334,11 +385,21 @@ impl Hub {
 
     /// Schnappschuss neu bauen.
     fn publish(&self, now: f64, lang: kadrell_accounts::Lang) {
-        let (menu, accounts, active_id, show_session, sources) = {
+        let shared = match (&self.fake, &self.share) {
+            (Some(fake), _) => fake.shared.clone(),
+            (None, Some(share)) => std::fs::read(share.dir.join(ALL_FILE)).map(|d| parse_all(&d)).unwrap_or_default(),
+            (None, None) => Vec::new(),
+        };
+        let own_login = lock(&self.view).current_email.as_deref().map(account_key);
+        let (menu, others, accounts, active_id, show_session, sources) = {
             let service = lock(&self.service);
             let tz = Local;
+            let mut menu = service.menu_items(now, &tz, lang);
+            let skip = own_login.filter(|_| service.active().is_none());
+            let others = merge_menu(&mut menu, service.accounts(), &shared, skip.as_deref(), now, &tz, lang);
             (
-                service.menu_items(now, &tz, lang),
+                menu,
+                others,
                 service.accounts().iter().map(|a| row(a, lang)).collect::<Vec<_>>(),
                 service.active_id().map(str::to_string),
                 service.active().is_none_or(Account::has_session_limit),
@@ -351,7 +412,7 @@ impl Hub {
         };
         let mut view = lock(&self.view);
         let current_email = view.current_email.take();
-        *view = View { usage, measured_at, show_session, menu, accounts, active_id, current_email, sources };
+        *view = View { usage, measured_at, show_session, menu, others, accounts, active_id, current_email, sources };
     }
 }
 
@@ -465,6 +526,31 @@ mod tests {
         let step = hub.step(NOW, &cfg());
         assert_eq!(step.persist.expect("gespeichert").index, "[]");
         assert!(hub.view().accounts.is_empty());
+    }
+
+    #[test]
+    fn a_measurement_writes_usage_json_and_other_devices_reach_the_view() {
+        let dir = std::env::temp_dir().join(format!("kadrell-share-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let claude_json = dir.join(".claude.json");
+        std::fs::write(dir.join(ALL_FILE), r#"{"konten":[{"konto":"0123456789abcdef","name":"Ultra 0123","weekly":7,"gemessen":1799999000}]}"#).unwrap();
+        let body = r#"{"seven_day":{"utilization":25,"resets_at":"2030-01-05T10:00:00Z"}}"#;
+        let run = |write: bool| {
+            let secrets = MemorySecretStore::new().with(LIVE_SERVICE, "u", &live("tok-1"));
+            let state = AccountsState { accounts: vec![account("a1", "anna@example.com")], active_id: Some("a1".into()) };
+            let mut hub = hub(FakeHttp::json(200, body), secrets, state);
+            hub.share = Some(Share { dir: dir.clone(), claude_json: claude_json.clone(), write });
+            hub.step(NOW, &cfg());
+            hub
+        };
+        run(false);
+        assert!(!dir.join(OWN_FILE).exists(), "a temporary profile never writes");
+        let hub = run(true);
+        let text = std::fs::read_to_string(dir.join(OWN_FILE)).unwrap();
+        assert!(!text.contains('@') && !text.contains("tok-1"), "{text}");
+        assert!(text.contains(&account_key("anna@example.com")) && text.contains("\"weekly\":25.0"), "{text}");
+        assert_eq!(hub.view().others[0].0, "Ultra 0123");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

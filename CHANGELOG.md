@@ -2,6 +2,11 @@
 
 Neueste Version oben.
 
+## 2.2.0 (2026-12-29)
+
+- Feature: Das Konto-Menü zeigt auch die Accounts und Stände deiner anderen Geräte, wenn ein Abgleich sie mitbringt.
+- Feature: Kadrell legt die Nutzung deiner Accounts nach jeder Messung im Claude-Ordner ab, ohne Zugangsdaten und E-Mail-Adressen, damit andere Geräte sie anzeigen können.
+
 ## 2.1.6 (2026-12-28)
 
 - Fix: Mehrere im Explorer kopierte Dateien landen beim Einsetzen als einzelne Pfade in der Kachel statt zusammengeklebt.

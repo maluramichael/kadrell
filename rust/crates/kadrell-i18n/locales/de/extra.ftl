@@ -131,3 +131,5 @@ x-tab-allgemein-7a02 = Allgemein
 x-tab-lokale-modelle-7a03 = Lokale Modelle
 
 x-einstellungen-fuss-tabs-7a04 = Änderungen gelten sofort · 1 bis 6 wechselt den Tab · / sucht überall · Esc schließt
+
+x-andere-geraete-9d41 = Andere Geräte

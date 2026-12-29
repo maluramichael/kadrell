@@ -297,7 +297,7 @@ fn account_region(b: &BarCtl) -> Region {
 
 /// Konto-Taste: aktiver Account, bei Platzmangel nur die ersten zehn Zeichen. Ohne Konten keine Taste.
 fn account_part(b: &BarCtl, short: bool, t: &Theme) -> Option<Part> {
-    if b.view.menu.is_empty() {
+    if !b.view.has_accounts() {
         return None;
     }
     let title = account_title(b);
@@ -336,7 +336,7 @@ pub fn right_regions(b: &BarCtl, plan: &BarPlan) -> Vec<Region> {
     if let Some(u) = b.update.as_ref().filter(|_| plan.update) {
         regions.push(Region::new(trd!("Update verfügbar"), Some(u.version.clone())));
     }
-    if plan.account && !b.view.menu.is_empty() {
+    if plan.account && b.view.has_accounts() {
         regions.push(account_region(b));
     }
     regions.push(Region::new(trd!("Status"), Some(spoken_status(b, plan))));

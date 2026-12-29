@@ -8,6 +8,7 @@ pub static KEYS: &[(&str, &str)] = &[
     ("%lld Git-Repos unter ~ gefunden", "x-git-repos-unter-gefunden-d4f3"),
     ("Agenten", "x-tab-agenten-7a01"),
     ("Allgemein", "x-tab-allgemein-7a02"),
+    ("Andere Geräte", "x-andere-geraete-9d41"),
     ("Codex", "x-codex-c0d1"),
     ("Codex ist nicht installiert (codex im PATH oder unter ~/.local/bin)", "x-codex-nicht-installiert-c0d2"),
     ("Codex wird beendet und die Kachel entfernt.", "x-codex-beendet-entfernt-c0d3"),

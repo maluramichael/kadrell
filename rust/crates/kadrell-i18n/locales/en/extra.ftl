@@ -131,3 +131,5 @@ x-tab-allgemein-7a02 = General
 x-tab-lokale-modelle-7a03 = Local models
 
 x-einstellungen-fuss-tabs-7a04 = Changes apply immediately · 1 to 6 switch tabs · / searches everywhere · Esc closes
+
+x-andere-geraete-9d41 = Other devices

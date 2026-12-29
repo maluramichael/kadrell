@@ -43,12 +43,21 @@ impl SecretStore for SecuritySecretStore {
 /// Steuerzeichen enthält (nur dann hätte `security` überhaupt hex-kodiert). Ein gewöhnlicher Wert wie `abcd` oder
 /// `41424344` bleibt, wie er ist. Die Swift-App liest die Ausgabe ohne diesen Schritt.
 fn decode_security_hex(text: &str) -> Option<String> {
-    if text.len() < 2 || !text.len().is_multiple_of(2) || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if text.len() < 2
+        || !text.len().is_multiple_of(2)
+        || !text.bytes().all(|b| b.is_ascii_hexdigit())
+    {
         return None;
     }
-    let bytes: Option<Vec<u8>> = (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect();
+    let bytes: Option<Vec<u8>> = (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok())
+        .collect();
     let decoded = String::from_utf8(bytes?).ok()?;
-    decoded.chars().any(|c| !c.is_ascii() || c.is_control()).then_some(decoded)
+    decoded
+        .chars()
+        .any(|c| !c.is_ascii() || c.is_control())
+        .then_some(decoded)
 }
 
 fn read_args(service: &str, account: Option<&str>) -> Vec<String> {
@@ -97,15 +106,34 @@ mod tests {
     #[test]
     fn hex_output_is_decoded_only_when_security_would_have_encoded() {
         let hex = |t: &str| t.bytes().map(|b| format!("{b:02x}")).collect::<String>();
-        assert_eq!(decode_security_hex(&hex("Müller ö")).as_deref(), Some("Müller ö"));
-        assert_eq!(decode_security_hex(&hex("zwei\nZeilen")).as_deref(), Some("zwei\nZeilen"), "Zeilenumbruch");
-        assert_eq!(decode_security_hex("abcd"), None, "gewöhnlicher Wert aus Hexziffern");
-        assert_eq!(decode_security_hex("41424344"), None, "dekodiert zu reinem ASCII, also war es Klartext");
+        assert_eq!(
+            decode_security_hex(&hex("Müller ö")).as_deref(),
+            Some("Müller ö")
+        );
+        assert_eq!(
+            decode_security_hex(&hex("zwei\nZeilen")).as_deref(),
+            Some("zwei\nZeilen"),
+            "Zeilenumbruch"
+        );
+        assert_eq!(
+            decode_security_hex("abcd"),
+            None,
+            "gewöhnlicher Wert aus Hexziffern"
+        );
+        assert_eq!(
+            decode_security_hex("41424344"),
+            None,
+            "dekodiert zu reinem ASCII, also war es Klartext"
+        );
         assert_eq!(decode_security_hex("c3bc7"), None, "ungerade Länge");
         assert_eq!(decode_security_hex("zz"), None);
         assert_eq!(decode_security_hex("ff"), None, "kein gültiges UTF-8");
         assert_eq!(decode_security_hex(""), None);
-        assert_eq!(decode_security_hex(BLOCK_FOR_TEST), None, "ein JSON-Block ist kein Hex");
+        assert_eq!(
+            decode_security_hex(BLOCK_FOR_TEST),
+            None,
+            "ein JSON-Block ist kein Hex"
+        );
     }
 
     #[test]
@@ -130,7 +158,11 @@ mod tests {
         /// Nur dieser eine Fall überspringt den Test, jeder andere Fehler schlägt laut fehl.
         fn new(tag: &str) -> Option<Scratch> {
             let service = format!("de.malura.kadrell.rust.test.{}-{tag}", std::process::id());
-            assert_ne!(service, super::super::LIVE_SERVICE, "nie den echten Eintrag benutzen");
+            assert_ne!(
+                service,
+                super::super::LIVE_SERVICE,
+                "nie den echten Eintrag benutzen"
+            );
             assert!(service.starts_with("de.malura.kadrell.rust.test."));
             let scratch = Scratch { service };
             let probe = Command::new(SECURITY)
@@ -143,10 +175,17 @@ mod tests {
             }
             let err = String::from_utf8_lossy(&probe.stderr);
             if probe.status.code() == Some(36) && err.contains("User interaction is not allowed") {
-                eprintln!("übersprungen: Schlüsselbund nicht beschreibbar (keine Oberfläche, z. B. ssh): {}", err.trim());
+                eprintln!(
+                    "übersprungen: Schlüsselbund nicht beschreibbar (keine Oberfläche, z. B. ssh): {}",
+                    err.trim()
+                );
                 return None;
             }
-            panic!("Schreibprobe im Schlüsselbund schlug fehl ({:?}): {}", probe.status.code(), err.trim());
+            panic!(
+                "Schreibprobe im Schlüsselbund schlug fehl ({:?}): {}",
+                probe.status.code(),
+                err.trim()
+            );
         }
     }
 
@@ -163,35 +202,69 @@ mod tests {
 
     #[test]
     fn keychain_roundtrip_with_json_value() {
-        let Some(s) = Scratch::new("roundtrip") else { return };
+        let Some(s) = Scratch::new("roundtrip") else {
+            return;
+        };
         let store = SecuritySecretStore;
-        assert_eq!(store.read(&s.service, Some("konto-a")), None, "vorher nichts");
+        assert_eq!(
+            store.read(&s.service, Some("konto-a")),
+            None,
+            "vorher nichts"
+        );
         assert!(store.write(&s.service, "konto-a", BLOCK));
-        assert_eq!(store.read(&s.service, Some("konto-a")).as_deref(), Some(BLOCK));
-        assert_eq!(store.read(&s.service, None).as_deref(), Some(BLOCK), "ohne Konto: der Eintrag des Dienstes");
-        assert_eq!(store.read(&s.service, Some("konto-b")), None, "anderes Konto: nichts");
+        assert_eq!(
+            store.read(&s.service, Some("konto-a")).as_deref(),
+            Some(BLOCK)
+        );
+        assert_eq!(
+            store.read(&s.service, None).as_deref(),
+            Some(BLOCK),
+            "ohne Konto: der Eintrag des Dienstes"
+        );
+        assert_eq!(
+            store.read(&s.service, Some("konto-b")),
+            None,
+            "anderes Konto: nichts"
+        );
     }
 
     #[test]
     fn keychain_write_updates_an_existing_entry() {
-        let Some(s) = Scratch::new("update") else { return };
+        let Some(s) = Scratch::new("update") else {
+            return;
+        };
         let store = SecuritySecretStore;
         assert!(store.write(&s.service, "konto-a", "eins"));
-        assert!(store.write(&s.service, "konto-a", "zwei"), "-U überschreibt statt zu scheitern");
-        assert_eq!(store.read(&s.service, Some("konto-a")).as_deref(), Some("zwei"));
+        assert!(
+            store.write(&s.service, "konto-a", "zwei"),
+            "-U überschreibt statt zu scheitern"
+        );
+        assert_eq!(
+            store.read(&s.service, Some("konto-a")).as_deref(),
+            Some("zwei")
+        );
         assert!(store.write(&s.service, "konto-b", "drei"));
-        assert_eq!(store.read(&s.service, Some("konto-a")).as_deref(), Some("zwei"), "zweites Konto stört das erste nicht");
+        assert_eq!(
+            store.read(&s.service, Some("konto-a")).as_deref(),
+            Some("zwei"),
+            "zweites Konto stört das erste nicht"
+        );
     }
 
     #[test]
     fn keychain_delete_removes_only_that_entry() {
-        let Some(s) = Scratch::new("delete") else { return };
+        let Some(s) = Scratch::new("delete") else {
+            return;
+        };
         let store = SecuritySecretStore;
         store.write(&s.service, "konto-a", "eins");
         store.write(&s.service, "konto-b", "zwei");
         store.delete(&s.service, "konto-a");
         assert_eq!(store.read(&s.service, Some("konto-a")), None);
-        assert_eq!(store.read(&s.service, Some("konto-b")).as_deref(), Some("zwei"));
+        assert_eq!(
+            store.read(&s.service, Some("konto-b")).as_deref(),
+            Some("zwei")
+        );
         store.delete(&s.service, "konto-a"); // schon weg: kein Fehler, keine Ausnahme
     }
 
@@ -199,10 +272,15 @@ mod tests {
     /// ASCII; stünde dort doch einmal ein Nicht-ASCII-Zeichen, darf `read` nicht stillschweigend Hex liefern.
     #[test]
     fn keychain_value_with_non_ascii_comes_back_unchanged() {
-        let Some(s) = Scratch::new("unicode") else { return };
+        let Some(s) = Scratch::new("unicode") else {
+            return;
+        };
         let store = SecuritySecretStore;
         let value = r#"{"name":"Müller \u00e4 ö"}"#;
         assert!(store.write(&s.service, "konto-a", value));
-        assert_eq!(store.read(&s.service, Some("konto-a")).as_deref(), Some(value));
+        assert_eq!(
+            store.read(&s.service, Some("konto-a")).as_deref(),
+            Some(value)
+        );
     }
 }

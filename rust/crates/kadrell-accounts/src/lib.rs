@@ -24,6 +24,7 @@ mod live_file;
 mod oauth;
 mod pace;
 mod secret;
+mod share;
 mod stats;
 mod stats_series;
 pub mod testing;
@@ -47,6 +48,10 @@ pub use oauth::{
 pub use pace::{PaceWarning, PaceWatch};
 pub use secret::{
     LIVE_SERVICE, MemorySecretStore, STORE_SERVICE, SecretStore, default_secret_store,
+};
+pub use share::{
+    ALL_FILE, LiveLogin, OWN_FILE, SharedAccount, account_key, claude_json_email, claude_json_path,
+    merge_menu, own_file, parse_all,
 };
 pub use stats::{KeyValueStore, MemoryKeyValues, Stats, StatsKey};
 pub use stats_series::{

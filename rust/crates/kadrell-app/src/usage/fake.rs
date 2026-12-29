@@ -2,7 +2,7 @@
 //! davon ist echt, die Adressen liegen unter `example.com`. Die Reihen sind rein rechnerisch (kein Zufall), damit zwei
 //! Läufe dasselbe Bild liefern.
 
-use kadrell_accounts::{Account, AccountsState, CachedUsage, PromptEvent, Usage, UsageSample};
+use kadrell_accounts::{Account, AccountsState, CachedUsage, PromptEvent, SharedAccount, Usage, UsageSample};
 
 const HOUR: f64 = 3600.;
 const DAY: f64 = 24. * HOUR;
@@ -12,6 +12,8 @@ pub struct Fake {
     pub usage: Usage,
     pub samples: Vec<UsageSample>,
     pub events: Vec<PromptEvent>,
+    /// Stände anderer Geräte, wie aus `usage-alle.json`.
+    pub shared: Vec<SharedAccount>,
 }
 
 impl Fake {
@@ -23,7 +25,7 @@ impl Fake {
             session_resets: None,
             weekly_resets: Some(now + 3.2 * DAY),
         };
-        Fake { accounts: accounts(now, &usage), usage, samples: samples(now), events: events(now) }
+        Fake { accounts: accounts(now, &usage), usage, samples: samples(now), events: events(now), shared: shared(now) }
     }
 }
 
@@ -44,6 +46,19 @@ fn accounts(now: f64, usage: &Usage) -> AccountsState {
         ..Account::new("a2", "")
     };
     AccountsState { accounts: vec![anna, ben], active_id: Some("a1".into()) }
+}
+
+/// Ein Konto, das nur auf einem anderen Gerät angemeldet ist.
+fn shared(now: f64) -> Vec<SharedAccount> {
+    vec![SharedAccount {
+        konto: "3f9a0c1d2e4b5a69".into(),
+        name: Some("Ultra 3f9a".into()),
+        plan: Some("Ultra".into()),
+        weekly: Some(16.),
+        weekly_reset: Some((now + 4. * DAY) as i64),
+        gemessen: (now - 420.) as i64,
+        ..SharedAccount::default()
+    }]
 }
 
 /// Dreißig Tage Messungen alle 90 Minuten: das Wochenlimit steigt sägezahnartig und fällt mit dem Reset, das
