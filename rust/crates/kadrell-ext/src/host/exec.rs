@@ -36,9 +36,8 @@ pub fn run(argv: &[String], cwd: Option<&str>, timeout: f64) -> Map<String, Valu
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
-    sys::configure(&mut cmd);
-    match cmd.spawn() {
-        Ok(child) => supervise(child, timeout),
+    match sys::spawn_exec(&mut cmd) {
+        Ok((child, group)) => supervise(child, group, timeout),
         Err(e) => fields(127, b"", e.to_string().as_bytes()),
     }
 }
@@ -51,11 +50,11 @@ fn reader<R: Read + Send + 'static>(mut pipe: R, index: usize, tx: mpsc::Sender<
     });
 }
 
-fn supervise(mut child: std::process::Child, timeout: f64) -> Map<String, Value> {
-    let group = KillGroup::attach(&child, false);
-    if let Some(g) = &group {
-        sys::track_exec(g);
-    }
+fn supervise(
+    mut child: std::process::Child,
+    group: Option<KillGroup>,
+    timeout: f64,
+) -> Map<String, Value> {
     let (tx, rx) = mpsc::channel();
     if let Some(out) = child.stdout.take() {
         reader(out, 0, tx.clone());

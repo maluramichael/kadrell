@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.4.3 (2026-12-29)
+
+- Fix: Mac: Wird eine Extension gestoppt oder abgeschaltet, während sie gerade Programme startet, laufen diese nicht mehr im Hintergrund weiter.
+
 ## 2.4.2 (2026-12-29)
 
 - Fix: Auch im Gruppen-Dialog und beim Startordner in den Einstellungen finden abgekürzte Pfade versteckte Ordner, wenn du den Punkt mittippst, zum Beispiel `~/.config/kad`.

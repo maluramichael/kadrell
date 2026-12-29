@@ -65,6 +65,25 @@ impl KillGroup {
         }
     }
 
+    /// Anhalten (SIGSTOP), damit der Baum nichts mehr startet, während seine Nachkommen gesucht werden. Windows: das Job
+    /// Object erfasst auch später gestartete Kinder, dort geschieht nichts.
+    pub fn pause(&self) {
+        #[cfg(unix)]
+        // SAFETY: wie `kill`.
+        unsafe {
+            libc::killpg(self.pgid, libc::SIGSTOP);
+        }
+    }
+
+    /// Nach `pause` weiterlaufen lassen (SIGCONT).
+    pub fn resume(&self) {
+        #[cfg(unix)]
+        // SAFETY: wie `kill`.
+        unsafe {
+            libc::killpg(self.pgid, libc::SIGCONT);
+        }
+    }
+
     /// Höflich bitten (SIGTERM). Windows kennt nichts Vergleichbares für Konsolenlose Prozesse, dort geschieht nichts.
     pub fn terminate(&self) {
         #[cfg(unix)]
@@ -87,24 +106,37 @@ pub fn die_with_children() {
     }
 }
 
+/// Die Gruppen der laufenden `kadrell.exec`-Kinder. `None`, sobald der Helper endet: dann startet nichts mehr.
 #[cfg(unix)]
-static EXEC_GROUPS: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
+static EXEC_GROUPS: std::sync::Mutex<Option<Vec<i32>>> = std::sync::Mutex::new(Some(Vec::new()));
 
-/// Merkt eine Prozessgruppe eines `kadrell.exec`-Kindes, damit das Ende des Helfers sie mitnimmt.
-pub fn track_exec(_group: &KillGroup) {
+#[cfg(unix)]
+fn exec_groups() -> std::sync::MutexGuard<'static, Option<Vec<i32>>> {
+    EXEC_GROUPS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Startet ein `kadrell.exec`-Kind in eigener Gruppe und merkt sie, damit das Ende des Helfers sie mitnimmt. Starten und
+/// Merken geschehen unter einer Sperre: ein Ende des Helfers dazwischen ließe das Kind weiterlaufen.
+pub fn spawn_exec(cmd: &mut Command) -> std::io::Result<(Child, Option<KillGroup>)> {
+    configure(cmd);
     #[cfg(unix)]
-    EXEC_GROUPS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push(_group.pgid);
+    let mut running = exec_groups();
+    #[cfg(unix)]
+    let Some(groups) = running.as_mut() else {
+        return Err(std::io::Error::other("der Helper endet gerade"));
+    };
+    let child = cmd.spawn()?;
+    let group = KillGroup::attach(&child, false);
+    #[cfg(unix)]
+    groups.extend(group.as_ref().map(|g| g.pgid));
+    Ok((child, group))
 }
 
 pub fn untrack_exec(_group: &KillGroup) {
     #[cfg(unix)]
-    EXEC_GROUPS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .retain(|g| *g != _group.pgid);
+    if let Some(groups) = exec_groups().as_mut() {
+        groups.retain(|g| *g != _group.pgid);
+    }
 }
 
 /// Prozess-ids aller Nachkommen von `pid` (Kinder, Enkel, …), über die Eltern-Beziehungen der Prozessliste.
@@ -119,7 +151,12 @@ pub fn descendants(pid: u32) -> Vec<u32> {
     while let Some(parent) = queue.pop() {
         for (id, p) in system.processes() {
             let id = id.as_u32();
-            if p.parent() == Some(Pid::from_u32(parent)) && id != pid && !found.contains(&id) {
+            // Linux listet auch Threads als Kinder, ein Signal an einen Thread träfe seinen ganzen Prozess.
+            if p.thread_kind().is_none()
+                && p.parent() == Some(Pid::from_u32(parent))
+                && id != pid
+                && !found.contains(&id)
+            {
                 found.push(id);
                 queue.push(id);
             }
@@ -154,11 +191,7 @@ pub fn kill_descendants(pid: u32) {
 /// Job Object das beim Prozessende von selbst.
 pub fn kill_exec_children() {
     #[cfg(unix)]
-    for g in EXEC_GROUPS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .drain(..)
-    {
+    for g in exec_groups().take().into_iter().flatten() {
         // SAFETY: Gruppen-ids stammen von unseren eigenen Kindern.
         unsafe {
             libc::killpg(g, libc::SIGKILL);

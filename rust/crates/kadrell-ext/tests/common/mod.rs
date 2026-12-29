@@ -189,7 +189,8 @@ pub fn children_of(pid: u32) -> Vec<u32> {
     sys.refresh_processes(ProcessesToUpdate::All, true);
     sys.processes()
         .iter()
-        .filter(|(_, p)| p.parent() == Some(Pid::from_u32(pid)))
+        // Linux listet auch Threads als Kinder ihres Prozesses.
+        .filter(|(_, p)| p.parent() == Some(Pid::from_u32(pid)) && p.thread_kind().is_none())
         .map(|(id, _)| id.as_u32())
         .collect()
 }
@@ -244,6 +245,34 @@ pub fn kill_helpers_in(dir: &Path) {
         if cmd.iter().any(|c| c == "ext-host") && cmd.iter().any(|c| c.starts_with(&needle)) {
             p.kill();
         }
+    }
+}
+
+/// Fragt für die App von `exec`-Aufrufen erzeugte `sleep <secs>`-Prozesse ab, auch verwaiste. Beendet sie gleich (nur
+/// diese Pids, `secs` ist je Testlauf eindeutig), damit ein fehlschlagender Test nichts zurücklässt.
+pub fn kill_sleepers(secs: &str) -> Vec<u32> {
+    let mut sys = System::new().expect("sysinfo");
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+    );
+    let left = sys.processes().iter().filter(|(_, p)| {
+        p.thread_kind().is_none() && p.cmd().last().is_some_and(|a| a.to_str() == Some(secs))
+    });
+    left.map(|(id, p)| {
+        p.kill();
+        id.as_u32()
+    })
+    .collect()
+}
+
+/// Beendet genau diesen Prozess.
+pub fn kill_process(pid: u32) {
+    let mut sys = System::new().expect("sysinfo");
+    sys.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
+    if let Some(p) = sys.process(Pid::from_u32(pid)) {
+        p.kill();
     }
 }
 

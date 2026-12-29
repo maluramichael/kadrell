@@ -499,6 +499,26 @@ fn exit_reason_names_status_and_last_error() {
     );
 }
 
+/// Harter Kill, während der Helper gerade viele `kadrell.exec` startet: auch die nach der Prozessliste gestarteten
+/// Kinder sterben.
+#[test]
+fn kill_while_exec_starts_leaves_no_child() {
+    let secs = format!("75.{}", std::process::id());
+    let lua = format!(
+        r#"for _ = 1, 200 do kadrell.on("app.ready", function() kadrell.exec({{"{}", "sleep", "{secs}"}}) end) end"#,
+        fake_lua()
+    );
+    for round in 0..10 {
+        let l = launch_ready(&lua);
+        assert!(wait_for_child(l.p.pid()).is_some());
+        l.p.kill();
+        assert!(wait_until(WAIT, || !l.log.exits().is_empty()));
+        std::thread::sleep(Duration::from_millis(100));
+        let left = kill_sleepers(&secs);
+        assert!(left.is_empty(), "Runde {round}: {left:?} leben weiter");
+    }
+}
+
 /// Unter Unix liegen `kadrell.exec`-Kinder in eigenen Prozessgruppen; der Akteur beendet sie darum vor jedem Signal über
 /// die Prozessliste. Die Funktion selbst ist plattformunabhängig und hier prüfbar.
 #[test]

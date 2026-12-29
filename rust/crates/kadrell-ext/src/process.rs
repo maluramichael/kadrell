@@ -772,11 +772,20 @@ impl Actor {
             return;
         }
         // Unter Unix zuerst die Kinder aus `kadrell.exec` (eigene Prozessgruppen), unter Windows trägt das Job Object sie.
+        // Der Helper steht dabei, sonst startet er zwischen Prozessliste und Signal ein Kind, das niemand mehr findet.
         #[cfg(unix)]
-        sys::kill_descendants(self.child.id());
+        {
+            if let Some(g) = &self.group {
+                g.pause();
+            }
+            sys::kill_descendants(self.child.id());
+        }
         match (&self.group, hard) {
             (Some(g), true) => g.kill(),
-            (Some(g), false) => g.terminate(),
+            (Some(g), false) => {
+                g.terminate();
+                g.resume();
+            }
             (None, true) => {
                 let _ = self.child.kill();
             }

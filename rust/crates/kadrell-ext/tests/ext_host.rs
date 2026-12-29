@@ -151,6 +151,26 @@ fn killing_the_helper_kills_exec_children() {
             wait_until(3.0, || !alive(child)),
             "sleep 77 ({child}) lebt nach dem Kill weiter"
         );
+    } else {
+        kill_process(child);
+    }
+}
+
+/// `shutdown`, während `kadrell.exec` gerade startet: kein Kind darf den Helper überleben.
+#[test]
+fn shutdown_while_exec_starts_leaves_no_child() {
+    let secs = format!("76.{}", std::process::id());
+    let lua = format!(
+        r#"for _ = 1, 40 do kadrell.on("app.ready", function() kadrell.exec({{"{}", "sleep", "{secs}"}}) end) end"#,
+        fake_lua()
+    );
+    for round in 0..20 {
+        let (mut p, _r) = HostPipe::start_ready(&lua);
+        p.send(json!({"t": "shutdown"}));
+        assert!(p.wait_for_exit(WAIT).is_some());
+        std::thread::sleep(Duration::from_millis(100));
+        let left = kill_sleepers(&secs);
+        assert!(left.is_empty(), "Runde {round}: {left:?} leben weiter");
     }
 }
 
