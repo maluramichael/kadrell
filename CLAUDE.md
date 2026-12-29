@@ -71,9 +71,14 @@ Never quit or restart the user's own Kadrell (default profile), never touch its 
 always with a throwaway profile:
 
 ```bash
-open -n rust/target/bundle/Kadrell.app --args --profile tmp
+open -g -n --env KADRELL_BACKGROUND=1 rust/target/bundle/Kadrell.app --args --profile tmp
 ```
 
+- The user works on the same machine: a test instance must never come to the front. `KADRELL_BACKGROUND=1` gives it no
+  Dock icon, no focus and no visible window. Every test and script that starts the app sets it. Leave it out only when
+  the window itself has to be seen, for example for a screenshot, and then start it once, not in a loop.
+- Never call a Kadrell binary without `KADRELL_SOCKET` just to try something, not even with `--version`: an unknown
+  command reaches the user's running app and raises its window. The version is in `Info.plist`.
 - `tmp` keeps sessions, groups, socket and lock in `$TMPDIR/kadrell-rust-tmp-<pid>/`, takes over the settings of the
   default profile (without the selection) and deletes everything on quit. Do not adopt background sessions.
 - Control it over the socket of the profile, otherwise the command reaches the user's own Kadrell:
