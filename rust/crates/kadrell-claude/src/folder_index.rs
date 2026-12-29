@@ -218,17 +218,23 @@ fn sorted_subdirectories(dir: &str) -> Vec<String> {
 }
 
 /// Über alle Kandidaten gemeinsam: exakt vor Präfix, Buchstabenfolge nur, wenn nirgends ein Präfix passt.
+/// Hidden folders only match a part with a typed leading dot, exactly or as a prefix. `.` and `..` are navigation, no
+/// abbreviation.
 fn next_level(starts: &[String], part: &str, is_last: bool, limit: usize) -> Vec<String> {
     let q = part.to_lowercase();
+    let with_hidden = part.starts_with('.') && part != "." && part != "..";
     let (mut exact, mut prefix, mut fuzzy) = (Vec::new(), Vec::new(), Vec::new());
     for dir in starts {
-        for n in sorted_subdirectories(dir) {
+        let mut names = all_subdirectories(dir);
+        names.retain(|n| with_hidden || !is_hidden(n));
+        names.sort_by_key(|n| n.to_lowercase());
+        for n in names {
             let l = n.to_lowercase();
             if n == part {
                 exact.push(paths::join(dir, &n));
             } else if l.starts_with(&q) {
                 prefix.push(paths::join(dir, &n));
-            } else if is_last && text::fuzzy(&q, &l) {
+            } else if is_last && !is_hidden(&n) && text::fuzzy(&q, &l) {
                 fuzzy.push(paths::join(dir, &n));
             }
         }
@@ -281,13 +287,23 @@ fn resolved_parent(q: &str, start_folder: &str, home: &str) -> String {
     expand_abbreviated(abbreviated, &normalize(home, false, home), home, 20).into_iter().next().unwrap_or(literal)
 }
 
+/// Folder names below `dir` without hidden ones.
 pub fn subdirectories(dir: &str) -> Vec<String> {
+    let mut names = all_subdirectories(dir);
+    names.retain(|n| !is_hidden(n));
+    names
+}
+
+fn is_hidden(name: &str) -> bool {
+    name.starts_with('.')
+}
+
+fn all_subdirectories(dir: &str) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     entries
         .filter_map(Result::ok)
         .filter(|e| e.path().is_dir())
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| !n.starts_with('.'))
         .collect()
 }
 
@@ -420,6 +436,27 @@ mod tests {
         assert_eq!(abbr("dev/projects/", &root), [at("development/projects/kadrell"), at("development/projects/kalender")]);
         assert_eq!(abbr(&format!("{root}/d/pr/kdrl"), "/"), [at("development/projects/kadrell")]);
         assert_eq!(scan_repos(std::slice::from_ref(&root), 4, 5000), [at("development/projects/kadrell"), at("development/projects/kalender")]);
+    }
+
+    /// Only a typed leading dot reaches hidden folders, and only by exact name or prefix.
+    #[test]
+    fn expand_abbreviated_finds_hidden_folders_after_a_typed_dot() {
+        let t = TempDir::new("hidden");
+        for d in [".config/kadrell/.git", ".config/.secret", ".cache/kadrell", "code/.kad"] {
+            t.mkdir(d);
+        }
+        let root = t.path();
+        let at = |p: &str| format!("{root}/{p}");
+        let abbr = |typed: &str| expand_abbreviated(typed, &root, &root, 20);
+        assert_eq!(abbr("~/.config/kad"), [at(".config/kadrell")]);
+        assert_eq!(abbr("~/.con/kad"), [at(".config/kadrell")]);
+        assert_eq!(abbr("~/.c"), [at(".cache"), at(".config")]);
+        assert_eq!(abbr("~/con/kad"), [""; 0], "without the dot hidden folders stay hidden");
+        assert_eq!(abbr("~/code/kad"), [""; 0]);
+        assert_eq!(abbr("~/.cfg"), [""; 0], "no loose letter order for hidden folders");
+        assert_eq!(abbr("~/./kad"), [""; 0], "a bare dot is no abbreviation");
+        assert_eq!(abbr("~/.config/"), [at(".config/kadrell")], "the list after a slash stays without hidden folders");
+        assert_eq!(scan_repos(std::slice::from_ref(&root), 4, 5000), [""; 0]);
     }
 
     /// `folders-uses.json` statt eines Einstellungs-Blobs, und wächst nicht unbegrenzt weiter.

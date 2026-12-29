@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.4.1 (2026-12-29)
+
+- Fix: Im Dialog für neue Sessions finden abgekürzte Pfade auch versteckte Ordner, wenn du den Punkt mittippst, zum Beispiel `~/.config/kad`.
+
 ## 2.4.0 (2026-12-29)
 
 - Feature: Kadrell legt auch den Verlauf der Nutzung im Claude-Ordner ab, ohne Zugangsdaten und E-Mail-Adressen, damit sich die Verläufe mehrerer Geräte zusammenführen lassen.
