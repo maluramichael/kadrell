@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.2.2 (2026-12-29)
+
+- Fix: Unter Windows geht das Schließen von Kacheln und das Beenden der App auf ausgelasteten Rechnern deutlich schneller.
+
 ## 2.2.1 (2026-12-29)
 
 - Fix: Das Konto-Menü zeigt die Nutzung jedes Accounts vollständig, auch Reset und Alter der Messung werden nicht mehr abgeschnitten.

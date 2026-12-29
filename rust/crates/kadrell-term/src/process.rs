@@ -31,7 +31,7 @@ fn collect(children: &HashMap<u32, Vec<u32>>, pid: u32, out: &mut Vec<u32>, dept
     }
 }
 
-/// Lebt der Prozess noch? Unter Unix per Signal 0, unter Windows per `tasklist`.
+/// Lebt der Prozess noch? Unter Unix per Signal 0, unter Windows per Win32-Handle.
 pub fn is_alive(pid: u32) -> bool {
     imp::is_alive(pid)
 }
@@ -155,6 +155,9 @@ mod imp {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
 
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, GetLastError, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
+
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     fn taskkill(args: &[&str]) {
@@ -174,26 +177,31 @@ mod imp {
         hang_up(pid);
     }
 
-    /// Wer von `pids` noch läuft, mit einer einzigen Abfrage der Prozessliste.
-    pub fn alive_among(pids: &[u32]) -> Vec<u32> {
-        if pids.is_empty() {
-            return Vec::new();
+    /// Asks the kernel directly: a `tasklist` run takes seconds on a loaded machine with many processes.
+    pub fn is_alive(pid: u32) -> bool {
+        // SAFETY: plain Win32 calls, the handle is checked and closed here.
+        unsafe {
+            let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+            if handle.is_null() {
+                return GetLastError() == ERROR_ACCESS_DENIED; // it exists, but belongs to someone else
+            }
+            let running = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+            CloseHandle(handle);
+            running
         }
-        let Ok(out) = Command::new("tasklist").args(["/FO", "CSV", "/NH"]).creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null()).stderr(Stdio::null()).output() else {
-            return Vec::new();
-        };
-        let list = String::from_utf8_lossy(&out.stdout);
-        pids.iter().copied().filter(|pid| list.contains(&format!("\",\"{pid}\",\""))).collect()
     }
 
-    pub fn is_alive(pid: u32) -> bool {
-        !alive_among(&[pid]).is_empty()
+    pub fn alive_among(pids: &[u32]) -> Vec<u32> {
+        pids.iter().copied().filter(|p| is_alive(*p)).collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Guard against a hang only, never a measure of speed. The sleepers live far longer.
+    const HANG: Duration = Duration::from_secs(120);
 
     #[test]
     fn descendants_lists_grandchildren_before_their_parents() {
@@ -205,12 +213,12 @@ mod tests {
 
     #[cfg(windows)]
     fn sleeper() -> std::process::Child {
-        std::process::Command::new("ping").args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap()
+        std::process::Command::new("ping").args(["-n", "600", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap()
     }
 
     #[cfg(unix)]
     fn sleeper() -> std::process::Child {
-        std::process::Command::new("sleep").arg("60").spawn().unwrap()
+        std::process::Command::new("sleep").arg("600").spawn().unwrap()
     }
 
     #[test]
@@ -221,9 +229,9 @@ mod tests {
         // Unter Unix bleibt ein beendetes Kind Zombie, bis es abgeholt ist: ein Thread holt es sofort ab.
         let reaper = std::thread::spawn(move || child.wait());
         let started = Instant::now();
-        let hard = terminate_all(&[pid], Duration::from_secs(5));
+        let hard = terminate_all(&[pid], HANG);
         let _ = reaper.join();
-        assert!(started.elapsed() < Duration::from_secs(5), "das Warten endet mit dem Prozess");
+        assert!(started.elapsed() < HANG, "das Warten endet mit dem Prozess");
         assert!(hard.is_empty(), "SIGHUP genügt");
         assert!(!is_alive(pid));
     }
@@ -237,9 +245,9 @@ mod tests {
         let started = Instant::now();
         end_in_background(pid, move || tx.send(()).unwrap());
         assert!(started.elapsed() < Duration::from_millis(500), "the caller does not wait");
-        rx.recv_timeout(Duration::from_secs(10)).expect("done runs");
-        let _ = reaper.join();
+        rx.recv_timeout(HANG).expect("done runs");
         assert!(!is_alive(pid));
+        assert!(!reaper.join().unwrap().unwrap().success(), "ended by us, not by itself");
     }
 
     /// Shell in a process group of its own (like a PTY child) that runs `trap`, then waits. Returns once the trap is set.
