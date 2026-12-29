@@ -191,12 +191,22 @@ pub fn kill_descendants(pid: u32) {
 /// Job Object das beim Prozessende von selbst.
 pub fn kill_exec_children() {
     #[cfg(unix)]
-    for g in exec_groups().take().into_iter().flatten() {
-        // SAFETY: Gruppen-ids stammen von unseren eigenen Kindern.
+    kill_groups(exec_groups().take().into_iter().flatten());
+}
+
+/// SIGKILL an Prozessgruppen aus `kadrell.exec`, nie an die eigene. Unter Windows nichts zu tun (Job Object).
+pub fn kill_groups(groups: impl IntoIterator<Item = i32>) {
+    #[cfg(unix)]
+    for g in groups {
+        // SAFETY: killpg und getpgrp ohne Zeiger; Gruppen 0 und 1 sind ausgeschlossen.
         unsafe {
-            libc::killpg(g, libc::SIGKILL);
+            if g > 1 && g != libc::getpgrp() {
+                libc::killpg(g, libc::SIGKILL);
+            }
         }
     }
+    #[cfg(not(unix))]
+    let _ = groups;
 }
 
 /// Protokollkanal des Helpers: eine nicht vererbbare Kopie des ursprünglichen stdout. Danach zeigt fd 1 (auch das

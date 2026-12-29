@@ -6,6 +6,7 @@
 //! den Zustand hält (Timer, Drosseln, Kill-Gründe) und die Ereignisse der Reihe nach an den Handler gibt. Unter Windows
 //! hängt der Prozess in einem Job Object, unter Unix führt er eine eigene Prozessgruppe; beides beendet den Baum.
 
+use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -378,7 +379,11 @@ impl ProtocolLines {
                 }
                 return;
             }
-            Some(ExtensionMessage::Run { .. } | ExtensionMessage::Secret { .. }) => {
+            Some(
+                ExtensionMessage::Run { .. }
+                | ExtensionMessage::Secret { .. }
+                | ExtensionMessage::Group { .. },
+            ) => {
                 return events.extend(message.map(Ev::Message));
             }
             _ => {}
@@ -485,6 +490,8 @@ struct Actor {
     last_error: Option<String>,
     last_stderr: Option<String>,
     next_poll: Instant,
+    /// Unix: Prozessgruppen laufender `kadrell.exec`-Kinder, vom Helper gemeldet.
+    exec_groups: HashSet<i32>,
 }
 
 impl Actor {
@@ -521,6 +528,7 @@ impl Actor {
             last_error: None,
             last_stderr: None,
             next_poll: Instant::now(),
+            exec_groups: HashSet::new(),
         }
     }
 
@@ -666,6 +674,15 @@ impl Actor {
     }
 
     fn receive(&mut self, m: ExtensionMessage) {
+        // Auch nach einem Kill noch annehmen, was in der Pipe stand.
+        if let ExtensionMessage::Group { pgid, running } = m {
+            if running {
+                self.exec_groups.insert(pgid);
+            } else {
+                self.exec_groups.remove(&pgid);
+            }
+            return;
+        }
         if self.finished || self.killed.is_some() {
             return;
         }
@@ -805,6 +822,8 @@ impl Actor {
         self.finished = true;
         self.cancel_timers();
         let _ = self.writer.send(None);
+        // Ein Helper, der ohne Aufräumen starb, hat seine exec-Gruppen zurückgelassen.
+        sys::kill_groups(self.exec_groups.drain());
         let expected = self.stop_started;
         let reason = self.exit_reason(status);
         (self.handler)(ProcessEvent::Exit { expected, reason });

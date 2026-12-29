@@ -62,7 +62,10 @@ impl HostPipe {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                // `group` behält die App für sich (nur Unix), die Tests hier prüfen, was eine Extension sendet.
+                if let Ok(v) = serde_json::from_str::<Value>(&line)
+                    && v["t"] != "group"
+                {
                     let _ = tx.send(v);
                 }
             }

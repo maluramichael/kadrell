@@ -24,7 +24,13 @@ fn fields(status: i32, stdout: &[u8], stderr: &[u8]) -> Map<String, Value> {
 }
 
 /// Führt `argv` aus. Ohne "/" oder "\" im Namen sucht das System über PATH.
-pub fn run(argv: &[String], cwd: Option<&str>, timeout: f64) -> Map<String, Value> {
+/// `report` schreibt eine Protokollzeile an die App.
+pub fn run(
+    argv: &[String],
+    cwd: Option<&str>,
+    timeout: f64,
+    report: impl Fn(&str),
+) -> Map<String, Value> {
     let Some(first) = argv.first() else {
         return fields(127, b"", b"no such file");
     };
@@ -37,7 +43,22 @@ pub fn run(argv: &[String], cwd: Option<&str>, timeout: f64) -> Map<String, Valu
         cmd.current_dir(dir);
     }
     match sys::spawn_exec(&mut cmd) {
-        Ok((child, group)) => supervise(child, group, timeout),
+        Ok((child, group)) => {
+            // Unix: die App muss die Gruppe kennen, falls der Helper stirbt, ohne aufzuräumen (Absturz, Kill von außen).
+            // ponytail: stirbt er zwischen Start und dieser Zeile, bleibt das Kind; dagegen hülfe nur ein Wächterprozess.
+            let pgid = child.id();
+            let tell = |running: bool| {
+                if cfg!(unix) {
+                    report(&format!(
+                        r#"{{"t":"group","pgid":{pgid},"running":{running}}}"#
+                    ));
+                }
+            };
+            tell(true);
+            let result = supervise(child, group, timeout);
+            tell(false);
+            result
+        }
         Err(e) => fields(127, b"", e.to_string().as_bytes()),
     }
 }

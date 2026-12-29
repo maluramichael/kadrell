@@ -5,6 +5,8 @@ mod common;
 use std::time::Duration;
 
 use common::*;
+use kadrell_ext::message::HostMessage;
+use kadrell_ext::process::{EventLog, ExtensionProcess, ProcessConfig};
 use serde_json::{Value, json};
 
 fn s(v: &Option<Value>, key: &str) -> Option<String> {
@@ -134,26 +136,43 @@ fn stdin_eof_kills_exec_children() {
     );
 }
 
-/// Der Helper selbst wird hart beendet (Kill von außen): das Job Object nimmt die Kinder mit.
+/// Der Helper selbst wird hart beendet (Absturz, Kill von außen): unter Windows nimmt das Job Object die Kinder mit, unter
+/// Unix beendet die App die gemeldeten Prozessgruppen, darum läuft hier ihre Seite (`ExtensionProcess`) mit.
 #[test]
 fn killing_the_helper_kills_exec_children() {
-    let (mut p, _r) = HostPipe::start_ready(&format!(
+    let root = TempDir::new("helper-killed");
+    let lua = format!(
         r#"kadrell.on("app.ready", function() kadrell.exec({{"{}", "sleep", "77"}}) end)"#,
         fake_lua()
-    ));
+    );
+    let dir = make_extension(root.path(), "p", &lua, None);
+    let mut config = ProcessConfig::new(HOST_EXE);
+    config.extra_environment = helper_env();
+    let log = EventLog::new();
+    let hello = HostMessage::Hello {
+        api: 1,
+        name: "p".into(),
+        dir: dir.to_string_lossy().into_owned(),
+        storage_dir: std::env::temp_dir().to_string_lossy().into_owned(),
+        config: serde_json::Map::new(),
+        locale: "de".into(),
+        sessions: vec![],
+    };
+    let p = ExtensionProcess::spawn(&config, &dir, hello, log.handler()).expect("spawn");
+    p.send(HostMessage::Event {
+        name: "app.ready".into(),
+        data: json!({}),
+    });
     let child = wait_for_child(p.pid()).expect("Kind");
-    p.child.kill().unwrap();
-    let _ = p.wait_for_exit(WAIT);
-    // Unter Unix bleiben Kinder nach SIGKILL des Helpers übrig (die App tötet dort die Prozessgruppe), unter Windows
-    // sorgt das Job Object dafür.
-    if cfg!(windows) {
-        assert!(
-            wait_until(3.0, || !alive(child)),
-            "sleep 77 ({child}) lebt nach dem Kill weiter"
-        );
-    } else {
+    // Die Meldung der Gruppe folgt unmittelbar auf den Start.
+    std::thread::sleep(Duration::from_millis(300));
+    kill_process(p.pid());
+    let gone = wait_until(3.0, || !alive(child));
+    if !gone {
         kill_process(child);
     }
+    assert!(gone, "sleep 77 ({child}) lebt nach dem Kill weiter");
+    assert!(wait_until(WAIT, || !log.exits().is_empty()));
 }
 
 /// `shutdown`, während `kadrell.exec` gerade startet: kein Kind darf den Helper überleben.

@@ -729,7 +729,8 @@ impl Inner {
                     self.feed(s, name, SupervisorInput::Ready);
                 }
             }
-            ExtensionMessage::Pong(_) => {}
+            // Behält der Prozess-Akteur für sich.
+            ExtensionMessage::Pong(_) | ExtensionMessage::Group { .. } => {}
             ExtensionMessage::Log { level, text } => {
                 let line = if level == "info" {
                     text

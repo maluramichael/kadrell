@@ -138,7 +138,10 @@ impl Router {
             .unwrap_or_default();
         let cwd = msg.get("cwd").and_then(Value::as_str).map(String::from);
         let timeout = msg.get("timeout").and_then(Value::as_f64).unwrap_or(30.0);
-        self.spawn(move |r| r.deliver(id, exec::run(&argv, cwd.as_deref(), timeout)));
+        self.spawn(move |r| {
+            let report = |line: &str| r.write_line(line);
+            r.deliver(id, exec::run(&argv, cwd.as_deref(), timeout, report))
+        });
     }
 
     fn http(self: &Arc<Self>, id: i64, msg: &Value) {

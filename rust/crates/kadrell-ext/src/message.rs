@@ -30,6 +30,12 @@ pub enum ExtensionMessage {
         level: String,
         text: String,
     },
+    /// Vom Helper selbst (nur Unix): die Prozessgruppe eines `kadrell.exec`-Kindes läuft oder ist beendet. Stirbt der
+    /// Helper, ohne aufzuräumen, beendet die App die noch laufenden.
+    Group {
+        pgid: i32,
+        running: bool,
+    },
 }
 
 impl ExtensionMessage {
@@ -52,6 +58,7 @@ impl ExtensionMessage {
                 level: str_of(&v, "level").unwrap_or("info").to_string(),
                 text: text.to_string(),
             }),
+            "group" => decode_group(&v),
             _ => None,
         }
     }
@@ -69,6 +76,13 @@ fn decode_run(v: &Value) -> Option<ExtensionMessage> {
         .filter_map(|x| x.as_str().map(String::from))
         .collect();
     (argv.len() == items.len()).then_some(ExtensionMessage::Run { id, argv })
+}
+
+/// Gruppen 0 und 1 träfen beim `killpg` die eigene bzw. alle Prozesse.
+fn decode_group(v: &Value) -> Option<ExtensionMessage> {
+    let pgid = i32::try_from(as_int(v.get("pgid")?)?).ok().filter(|g| *g > 1)?;
+    let running = v.get("running")?.as_bool()?;
+    Some(ExtensionMessage::Group { pgid, running })
 }
 
 fn decode_secret(v: &Value) -> Option<ExtensionMessage> {
@@ -159,6 +173,24 @@ mod tests {
         assert_eq!(dec("[1,2]"), None);
         assert_eq!(dec(r#"{"t":"run","id":"x","argv":["ls"]}"#), None);
         assert_eq!(dec(r#"{"t":"run","id":1,"argv":[1]}"#), None);
+    }
+
+    #[test]
+    fn decode_group_rejects_groups_that_hit_everything() {
+        assert_eq!(
+            dec(r#"{"t":"group","pgid":42,"running":true}"#),
+            Some(ExtensionMessage::Group {
+                pgid: 42,
+                running: true
+            })
+        );
+        for pgid in ["1", "0", "-5", "4294967298"] {
+            assert_eq!(
+                dec(&format!(r#"{{"t":"group","pgid":{pgid},"running":true}}"#)),
+                None,
+                "{pgid}"
+            );
+        }
     }
 
     #[test]
