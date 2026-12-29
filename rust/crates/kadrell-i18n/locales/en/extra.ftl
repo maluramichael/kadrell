@@ -149,3 +149,7 @@ x-update-installiert-7155 = Kadrell { $arg1 } is installed
 x-update-neu-starten-7155 = Restart for { $arg1 }
 
 x-update-fehlgeschlagen-7155 = Update failed
+
+x-tipp-naechste-wartende-2944 = { $arg1 } jumps to the next waiting session.
+
+x-tipp-gelb-wartet-2944 = Yellow means: Claude is waiting for you.

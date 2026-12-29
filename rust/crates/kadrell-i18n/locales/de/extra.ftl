@@ -149,3 +149,7 @@ x-update-installiert-7155 = Kadrell { $arg1 } ist installiert
 x-update-neu-starten-7155 = Neu starten für { $arg1 }
 
 x-update-fehlgeschlagen-7155 = Update fehlgeschlagen
+
+x-tipp-naechste-wartende-2944 = { $arg1 } springt zur nächsten wartenden Session.
+
+x-tipp-gelb-wartet-2944 = Gelb heißt: Claude wartet auf dich.

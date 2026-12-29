@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.5.3 (2026-12-29)
+
+- Fix: Der Tipp zu wartenden Sessions nennt jetzt das richtige Tastenkürzel, auch nach eigener Belegung.
+
 ## 2.5.2 (2026-12-29)
 
 - Fix: Mac: Beim Beenden oder Abschalten einer Extension laufen auch Programme nicht mehr weiter, die sie genau in diesem Moment startet.

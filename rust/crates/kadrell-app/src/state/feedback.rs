@@ -3,10 +3,13 @@
 //! weil `kadrell_tray::play` auf Windows wirklich piept und Tests still bleiben müssen.
 
 use kadrell_claude::attention::TipText;
+use kadrell_core::Settings;
+use kadrell_core::hotkeys::HotkeyAction;
 use kadrell_i18n::trd;
 use kadrell_tray::Sound;
 
 use super::AppState;
+use crate::ui::ext::keys::{binding, label};
 
 impl AppState {
     /// Merkt einen Klang für die Oberfläche (neue Session, Session entfernt, AUTO/SYNC/GRP umgeschaltet).
@@ -21,7 +24,7 @@ impl AppState {
 
     /// Der Tipp, der in der Leiste steht (Kürzel in der Schreibweise des Systems).
     pub fn tip_text(&self) -> Option<String> {
-        self.attention.tip.as_ref().map(tip_text)
+        self.attention.tip.as_ref().map(|tip| tip_text(tip, &self.settings, cfg!(target_os = "macos")))
     }
 
     /// Klick auf den Tipp: weg damit.
@@ -30,10 +33,16 @@ impl AppState {
     }
 }
 
-/// Text eines Tipps.
-pub fn tip_text(tip: &TipText) -> String {
+/// Text eines Tipps. Das Kürzel ist die aktuelle Belegung von „Nächste wartende Session“, ohne eine fällt der Satz weg.
+pub fn tip_text(tip: &TipText, settings: &Settings, mac: bool) -> String {
     match tip {
-        TipText::WaitingMeansYellow => crate::misc::os_text(&trd!("Gelb heißt: Claude wartet auf dich. ⌥N springt zur nächsten wartenden Session.")),
+        TipText::WaitingMeansYellow => {
+            let head = trd!("Gelb heißt: Claude wartet auf dich.");
+            match binding(settings, HotkeyAction::NextWaiting, mac) {
+                Some(key) => format!("{head} {}", trd!("%@ springt zur nächsten wartenden Session.", label(&key, mac))),
+                None => head,
+            }
+        }
         TipText::Other(text) => text.clone(),
     }
 }
@@ -46,6 +55,7 @@ pub fn announcement(title: &str, waiting: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kadrell_core::hotkeys::{self, Hotkey, mods};
 
     #[test]
     fn announcements_name_the_session_and_the_state() {
@@ -54,12 +64,19 @@ mod tests {
     }
 
     #[test]
-    fn the_waiting_tip_is_written_for_the_system() {
-        let text = tip_text(&TipText::WaitingMeansYellow);
-        assert!(text.starts_with("Gelb heißt: Claude wartet auf dich."));
-        if cfg!(not(target_os = "macos")) {
-            assert!(text.contains("Alt+N") && !text.contains('⌥'), "{text}");
-        }
-        assert_eq!(tip_text(&TipText::Other("x".into())), "x");
+    fn the_waiting_tip_names_the_binding_of_next_waiting() {
+        let tip = |settings: &Settings, mac| tip_text(&TipText::WaitingMeansYellow, settings, mac);
+        let head = "Gelb heißt: Claude wartet auf dich.";
+        let mut settings = Settings::default();
+        assert_eq!(tip(&settings, false), format!("{head} Strg+Alt+W springt zur nächsten wartenden Session."));
+        assert_eq!(tip(&settings, true), format!("{head} ⌥W springt zur nächsten wartenden Session."));
+        let mut map = hotkeys::current(&settings);
+        map.insert(HotkeyAction::NextWaiting, Hotkey::new(mods::COMMAND, "y"));
+        hotkeys::store(&mut settings, &map);
+        assert_eq!(tip(&settings, true), format!("{head} ⌘Y springt zur nächsten wartenden Session."));
+        map.remove(&HotkeyAction::NextWaiting);
+        hotkeys::store(&mut settings, &map);
+        assert_eq!(tip(&settings, false), head);
+        assert_eq!(tip_text(&TipText::Other("x".into()), &settings, false), "x");
     }
 }

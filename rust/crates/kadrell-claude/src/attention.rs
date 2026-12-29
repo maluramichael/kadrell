@@ -37,7 +37,7 @@ pub enum Sound {
 /// Einmaliger Tipp in der Leiste.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TipText {
-    /// „Gelb heißt: Claude wartet auf dich. ⌥N springt zur nächsten wartenden Session.“
+    /// „Gelb heißt: Claude wartet auf dich.“ plus das Kürzel für die nächste wartende Session.
     WaitingMeansYellow,
     Other(String),
 }

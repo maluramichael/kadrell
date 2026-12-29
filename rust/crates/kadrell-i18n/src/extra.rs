@@ -5,6 +5,7 @@
 #[rustfmt::skip]
 pub static KEYS: &[(&str, &str)] = &[
     ("%@ existiert schon und ist kein Symlink", "x-existiert-schon-kein-symlink-5e21"),
+    ("%@ springt zur nächsten wartenden Session.", "x-tipp-naechste-wartende-2944"),
     ("%@ wird geladen", "x-update-wird-geladen-7155"),
     ("%lld Git-Repos unter ~ gefunden", "x-git-repos-unter-gefunden-d4f3"),
     ("Agenten", "x-tab-agenten-7a01"),
@@ -23,6 +24,7 @@ pub static KEYS: &[(&str, &str)] = &[
     ("Farbschema wechseln", "x-farbschema-wechseln-4c95"),
     ("Fertig ⏎", "x-fertig-5d2e"),
     ("Fr.", "x-fr-3edb"),
+    ("Gelb heißt: Claude wartet auf dich.", "x-tipp-gelb-wartet-2944"),
     ("Gruppe umbenennen", "x-gruppe-umbenennen-8e4a"),
     ("Herz entfernen", "x-herz-entfernen-2421"),
     ("Herz setzen (bleibt auch leer)", "x-herz-setzen-bleibt-auch-leer-39d6"),
