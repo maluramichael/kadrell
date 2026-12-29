@@ -1,6 +1,8 @@
 //! Pfadhilfen für die Oberfläche: Kürzel (`~/d/p/kad`) mit austauschbarem Dateisystem, `~` und Home-Kürzung. Alles
 //! Zeichenketten mit `/`, damit es unter Windows und macOS gleich testbar ist. Die Ordnersuche für „Neue Session“ (Rang,
-//! Frecency, Repo-Scan) liegt in `kadrell_claude::folder_index`.
+//! Frecency, Repo-Scan) liegt in `kadrell_claude::folder_index`, ebenso die Regel, wann ein Pfadstück passt.
+
+use kadrell_claude::folder_index::{is_hidden, next_level};
 
 /// Buchstaben von `q` kommen in `text` in dieser Reihenfolge vor (Groß/Klein egal).
 pub fn fuzzy(q: &str, text: &str) -> bool {
@@ -57,30 +59,12 @@ fn split_start(typed: &str, home: &str) -> (String, String) {
     (start, rest)
 }
 
-/// Ein Pfadstück gegen alle Startordner: exakt vor Präfix, Buchstabenfolge nur, wenn nirgends ein Präfix passt.
-fn match_part(starts: &[String], part: &str, is_last: bool, dirs: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
-    let q = part.to_lowercase();
-    let (mut exact, mut prefix, mut loose) = (vec![], vec![], vec![]);
-    for dir in starts {
-        let mut names = dirs(dir);
-        names.sort_by_key(|n| n.to_lowercase());
-        for n in names {
-            let l = n.to_lowercase();
-            if n == part {
-                exact.push(join(dir, &n));
-            } else if l.starts_with(&q) {
-                prefix.push(join(dir, &n));
-            } else if is_last && fuzzy(&q, &l) {
-                loose.push(join(dir, &n));
-            }
-        }
-    }
-    let pick = if !exact.is_empty() { exact } else if !prefix.is_empty() { prefix } else { loose };
-    pick.into_iter().take(20).collect()
-}
+/// Candidates kept per path part.
+const LEVEL_LIMIT: usize = 20;
 
 /// `~/d/p/kad` zu `~/development/projects/kadrell`: jedes Stück passt als Präfix (sonst Buchstabenfolge) auf einen
-/// Ordner, ein exakter Name gewinnt. Endet die Eingabe auf `/`, folgen deren Unterordner.
+/// Ordner, ein exakter Name gewinnt. Endet die Eingabe auf `/`, folgen deren Unterordner ohne versteckte. `dirs` nennt auch
+/// versteckte Ordner, sie passen nur auf ein Stück mit getipptem Punkt.
 pub fn expand_abbreviated(typed: &str, home: &str, limit: usize, dirs: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
     let (start, rest) = split_start(typed, home);
     let trailing = rest.ends_with('/') || (rest.is_empty() && typed.trim().ends_with('/'));
@@ -88,7 +72,7 @@ pub fn expand_abbreviated(typed: &str, home: &str, limit: usize, dirs: &dyn Fn(&
     let mut starts = vec![start];
     let count = parts.len();
     for (i, part) in parts.iter().enumerate() {
-        starts = match_part(&starts, part, i == count - 1 && !trailing, dirs);
+        starts = next_level(&starts, part, i == count - 1 && !trailing, LEVEL_LIMIT, dirs);
         if starts.is_empty() {
             return vec![];
         }
@@ -99,19 +83,19 @@ pub fn expand_abbreviated(typed: &str, home: &str, limit: usize, dirs: &dyn Fn(&
     let mut out = vec![];
     for d in &starts {
         let mut names = dirs(d);
+        names.retain(|n| !is_hidden(n));
         names.sort_by_key(|n| n.to_lowercase());
         out.extend(names.iter().map(|n| join(d, n)));
     }
     out.into_iter().take(limit).collect()
 }
 
-/// Unterordner (Namen) eines Ordners ohne versteckte, für `expand_abbreviated`. Blockiert.
+/// Unterordner (Namen) eines Ordners samt versteckten, für `expand_abbreviated`. Blockiert.
 pub fn list_dirs(dir: &str) -> Vec<String> {
     let Ok(read) = std::fs::read_dir(dir) else { return vec![] };
     read.flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
         .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| !n.starts_with('.'))
         .collect()
 }
 
@@ -126,7 +110,8 @@ mod tests {
 
     fn tree(dir: &str) -> Vec<String> {
         let t: &[(&str, &[&str])] = &[
-            ("/h", &["development", "Documents", "downloads"]),
+            ("/h", &["development", "Documents", "downloads", ".config", ".cache"]),
+            ("/h/.config", &["kadrell", ".secret"]),
             ("/h/development", &["projects", "start-my-day"]),
             ("/h/development/projects", &["kadrell", "homelab", "kadmon"]),
             ("/h/development/projects/kadrell", &["app", "windows"]),
@@ -158,6 +143,31 @@ mod tests {
         assert_eq!(expand("~/development/projects/kadrell"), ["/h/development/projects/kadrell"]);
         assert_eq!(expand("~/d/p/kadrell/"), ["/h/development/projects/kadrell/app", "/h/development/projects/kadrell/windows"]);
         assert_eq!(expand("~"), ["/h"]);
+    }
+
+    /// Same rules as in the new session dialog: only a typed leading dot reaches hidden folders, exactly or as a prefix.
+    #[test]
+    fn hidden_folders_need_a_typed_dot() {
+        assert_eq!(expand("~/.config/kad"), ["/h/.config/kadrell"]);
+        assert_eq!(expand("~/.con/kad"), ["/h/.config/kadrell"]);
+        assert_eq!(expand("~/.c"), ["/h/.cache", "/h/.config"]);
+        assert!(expand("~/con/kad").is_empty(), "without the dot hidden folders stay hidden");
+        assert!(expand("~/cfg").is_empty());
+        assert!(expand("~/.cfg").is_empty(), "no loose letter order for hidden folders");
+        assert!(expand("~/.").is_empty() && expand("~/..").is_empty(), "navigation is no abbreviation");
+        assert_eq!(expand("~/.config/"), ["/h/.config/kadrell"], "the list after a slash stays without hidden folders");
+        assert_eq!(expand("~/"), ["/h/development", "/h/Documents", "/h/downloads"]);
+    }
+
+    #[test]
+    fn list_dirs_includes_hidden_folders() {
+        let dir = std::env::temp_dir().join(format!("kadrell-folders-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".config/kadrell")).unwrap();
+        std::fs::write(dir.join("file"), "").unwrap();
+        let home = dir.to_string_lossy().replace('\\', "/");
+        let found = expand_abbreviated("~/.con/kad", &home, 20, &list_dirs);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, [format!("{home}/.config/kadrell")]);
     }
 
     #[test]

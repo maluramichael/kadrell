@@ -200,7 +200,7 @@ pub fn expand_abbreviated(typed: &str, base: &str, home: &str, limit: usize) -> 
     }
     for (i, part) in parts.iter().enumerate() {
         let is_last = i == parts.len() - 1 && !trailing;
-        starts = next_level(&starts, part, is_last, limit);
+        starts = next_level(&starts, part, is_last, limit, &all_subdirectories);
         if starts.is_empty() {
             return Vec::new();
         }
@@ -219,13 +219,13 @@ fn sorted_subdirectories(dir: &str) -> Vec<String> {
 
 /// Über alle Kandidaten gemeinsam: exakt vor Präfix, Buchstabenfolge nur, wenn nirgends ein Präfix passt.
 /// Hidden folders only match a part with a typed leading dot, exactly or as a prefix. `.` and `..` are navigation, no
-/// abbreviation.
-fn next_level(starts: &[String], part: &str, is_last: bool, limit: usize) -> Vec<String> {
+/// abbreviation. `dirs` lists the folder names below a folder, hidden ones included.
+pub fn next_level(starts: &[String], part: &str, is_last: bool, limit: usize, dirs: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
     let q = part.to_lowercase();
     let with_hidden = part.starts_with('.') && part != "." && part != "..";
     let (mut exact, mut prefix, mut fuzzy) = (Vec::new(), Vec::new(), Vec::new());
     for dir in starts {
-        let mut names = all_subdirectories(dir);
+        let mut names = dirs(dir);
         names.retain(|n| with_hidden || !is_hidden(n));
         names.sort_by_key(|n| n.to_lowercase());
         for n in names {
@@ -294,7 +294,7 @@ pub fn subdirectories(dir: &str) -> Vec<String> {
     names
 }
 
-fn is_hidden(name: &str) -> bool {
+pub fn is_hidden(name: &str) -> bool {
     name.starts_with('.')
 }
 

@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.4.2 (2026-12-29)
+
+- Fix: Auch im Gruppen-Dialog und beim Startordner in den Einstellungen finden abgekürzte Pfade versteckte Ordner, wenn du den Punkt mittippst, zum Beispiel `~/.config/kad`.
+
 ## 2.4.1 (2026-12-29)
 
 - Fix: Im Dialog für neue Sessions finden abgekürzte Pfade auch versteckte Ordner, wenn du den Punkt mittippst, zum Beispiel `~/.config/kad`.

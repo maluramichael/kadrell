@@ -186,7 +186,14 @@ mod tests {
     struct Fake;
 
     impl Fake {
-        const DIRS: [&'static str; 4] = ["C:/Users/m", "C:/Users/m/dev", "C:/Users/m/dev/proj", "C:/Users/m/dev/proj/kadrell"];
+        const DIRS: [&'static str; 6] = [
+            "C:/Users/m",
+            "C:/Users/m/dev",
+            "C:/Users/m/dev/proj",
+            "C:/Users/m/dev/proj/kadrell",
+            "C:/Users/m/.config",
+            "C:/Users/m/.config/kadrell",
+        ];
     }
 
     impl Fs for Fake {
@@ -212,6 +219,8 @@ mod tests {
         let fs = Fake;
         assert_eq!(EditGroupModel::resolve("~/d/p/kad", HOME, &fs).as_deref(), Some("C:/Users/m/dev/proj/kadrell"));
         assert_eq!(EditGroupModel::resolve("~/dev/proj", HOME, &fs).as_deref(), Some("C:/Users/m/dev/proj"));
+        assert_eq!(EditGroupModel::resolve("~/.con/kad", HOME, &fs).as_deref(), Some("C:/Users/m/.config/kadrell"));
+        assert_eq!(EditGroupModel::resolve("~/con/kad", HOME, &fs), None);
         assert_eq!(EditGroupModel::resolve("~/zzz", HOME, &fs), None);
         assert_eq!(EditGroupModel::resolve("", HOME, &fs), None);
     }
