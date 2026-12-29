@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.2.1 (2026-12-29)
+
+- Fix: Unter Windows geht das Schließen von Kacheln und das Beenden der App auf ausgelasteten Rechnern deutlich schneller.
+
 ## 2.2.0 (2026-12-29)
 
 - Feature: Das Konto-Menü zeigt auch die Accounts und Stände deiner anderen Geräte, wenn ein Abgleich sie mitbringt.
