@@ -60,7 +60,8 @@ mod tests {
         root.write("repo/.git/HEAD", "7080dfd1234567890abcdef\n");
         assert_eq!(branch(&repo).as_deref(), Some("7080dfd"));
 
-        assert_eq!(branch(&root.sub("none")), None);
+        // Not below the temp folder: that one can lie inside a checkout.
+        assert_eq!(branch("/kadrell-gibt-es-nicht/none"), None);
     }
 
     #[test]

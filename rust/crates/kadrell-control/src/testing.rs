@@ -16,7 +16,8 @@ impl TempDir {
     pub fn new() -> TempDir {
         static N: AtomicU32 = AtomicU32::new(0);
         let n = N.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("kadrell-control-test-{}-{n}", std::process::id()));
+        // Short name: tests put a Unix socket in here, whose path macOS limits to 104 bytes, and `$TMPDIR` can be long.
+        let dir = std::env::temp_dir().join(format!("kc-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("Temp-Ordner");
         TempDir(dir)
     }
