@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 
 use chrono::TimeZone;
 
-use crate::account::{Account, CachedUsage, MenuItem, usage_detail};
+use crate::account::{Account, CachedUsage, MenuItem, capitalized, usage_detail};
 use crate::text::Lang;
 
 pub const OWN_FILE: &str = "usage.json";
@@ -20,10 +20,13 @@ const NAME_MAX: usize = 40;
 const PLAN_MAX: usize = 32;
 const ACCOUNTS_MAX: usize = 20;
 
-/// One account in either file. Percentages and times (Unix seconds) may be missing.
+/// One account in either file. Percentages and times (Unix seconds) may be missing. Without `provider` it is a Claude
+/// account.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SharedAccount {
     pub konto: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
     pub name: Option<String>,
     pub plan: Option<String>,
     pub session: Option<f64>,
@@ -53,10 +56,25 @@ impl SharedAccount {
         }
     }
 
-    fn new(key: String, name: String, plan: Option<String>, u: &CachedUsage) -> Self {
+    /// Whose account it is, `None` for Claude.
+    fn foreign_provider(&self) -> Option<&str> {
+        self.provider.as_deref().filter(|p| *p != "claude")
+    }
+
+    /// Line in the account menu; an account of another provider is marked, so nobody takes it for a Claude account.
+    fn menu_name(&self) -> String {
+        let name = self.name.as_ref().unwrap_or(&self.konto);
+        match self.foreign_provider() {
+            Some(provider) => format!("{} · {name}", capitalized(provider)),
+            None => name.clone(),
+        }
+    }
+
+    pub(crate) fn new(key: String, name: String, plan: Option<String>, u: &CachedUsage) -> Self {
         let pct = |v: Option<i32>| v.map(|v| f64::from(v.clamp(0, 100)));
         Self {
             konto: key,
+            provider: None,
             name: Some(name),
             plan: plan.map(|p| cut(&p, PLAN_MAX)).filter(|p| !p.contains('@')),
             session: pct(u.session),
@@ -71,7 +89,11 @@ impl SharedAccount {
 
 /// The same account has the same key on every device: the first 16 hex characters of `sha256(e-mail in lower case)`.
 pub fn account_key(email: &str) -> String {
-    let digest = Sha256::digest(email.trim().to_lowercase().as_bytes());
+    short_hash(&email.trim().to_lowercase())
+}
+
+pub(crate) fn short_hash(text: &str) -> String {
+    let digest = Sha256::digest(text.as_bytes());
     digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
@@ -80,7 +102,7 @@ fn cut(text: &str, max: usize) -> String {
 }
 
 /// The alias, unless it is empty or holds an `@` (the default alias is the e-mail): then plan and 4 characters of the key.
-fn shared_name(alias: &str, plan: Option<&str>, key: &str, lang: Lang) -> String {
+pub(crate) fn shared_name(alias: &str, plan: Option<&str>, key: &str, lang: Lang) -> String {
     let alias = alias.trim();
     if !alias.is_empty() && !alias.contains('@') {
         return cut(alias, NAME_MAX);
@@ -98,11 +120,12 @@ pub struct LiveLogin<'a> {
 }
 
 /// Content of `usage.json`: every slot with e-mail and measurement. `live` is set when no slot is active, it is then the
-/// active account.
+/// active account. `codex` is the logged-in Codex account; it is never `aktiv`, which names the Claude account.
 pub fn own_file(
     slots: &[Account],
     active_id: Option<&str>,
     live: Option<LiveLogin>,
+    codex: Option<&SharedAccount>,
     lang: Lang,
 ) -> Vec<u8> {
     let mut active = None;
@@ -133,9 +156,10 @@ pub fn own_file(
         let name = shared_name(&a.alias, plan.as_deref(), &key, lang);
         accounts.push(SharedAccount::new(key, name, plan, usage));
     }
-    // The active account first, so it survives the cut.
+    // The active account first, so it survives the cut. The Codex account has its own place.
     accounts.sort_by_key(|s| Some(&s.konto) != active.as_ref());
-    accounts.truncate(ACCOUNTS_MAX);
+    accounts.truncate(ACCOUNTS_MAX - usize::from(codex.is_some()));
+    accounts.extend(codex.cloned());
     let file = OwnFile {
         aktiv: active.as_deref(),
         konten: &accounts,
@@ -144,12 +168,13 @@ pub fn own_file(
 }
 
 /// Puts the other devices into the account menu: a slot shows their measurement when it is newer than its own, accounts
-/// without a slot come back as (name, detail). `skip` is the key of a logged-in account that has no slot.
+/// without a slot come back as (name, detail). `skip` holds the keys of this
+/// device's accounts that have no slot.
 pub fn merge_menu<Tz: TimeZone>(
     menu: &mut [MenuItem],
     slots: &[Account],
     all: &[SharedAccount],
-    skip: Option<&str>,
+    skip: &[String],
     now: f64,
     tz: &Tz,
     lang: Lang,
@@ -157,9 +182,10 @@ pub fn merge_menu<Tz: TimeZone>(
     let mut others = Vec::new();
     for shared in all {
         let slot = slots.iter().find(|a| {
-            a.email
-                .as_deref()
-                .is_some_and(|e| account_key(e) == shared.konto)
+            shared.foreign_provider().is_none()
+                && a.email
+                    .as_deref()
+                    .is_some_and(|e| account_key(e) == shared.konto)
         });
         let cached = shared.cached();
         match slot {
@@ -169,11 +195,11 @@ pub fn merge_menu<Tz: TimeZone>(
                     item.detail = usage_detail(Some(&cached), a.has_session_limit(), now, tz, lang);
                 }
             }
-            None if skip == Some(shared.konto.as_str()) => {}
-            None => {
-                let name = shared.name.clone().unwrap_or_else(|| shared.konto.clone());
-                others.push((name, usage_detail(Some(&cached), true, now, tz, lang)));
-            }
+            None if skip.contains(&shared.konto) => {}
+            None => others.push((
+                shared.menu_name(),
+                usage_detail(Some(&cached), true, now, tz, lang),
+            )),
         }
     }
     others
@@ -237,7 +263,7 @@ mod tests {
             email: "carl@example.net",
             usage: CachedUsage::default(),
         };
-        let text = String::from_utf8(own_file(&slots, None, Some(live), Lang::En)).unwrap();
+        let text = String::from_utf8(own_file(&slots, None, Some(live), None, Lang::En)).unwrap();
         for secret in ["@", "example", "token", "Bearer", "a1", "sk-ant"] {
             assert!(!text.contains(secret), "{secret} in {text}");
         }
@@ -267,7 +293,7 @@ mod tests {
         let mut fresh = slot("a2", "New", "ben@example.org");
         fresh.usage = None;
         let slots = [slot("a1", "", "anna@example.com"), fresh];
-        let text = own_file(&slots, Some("a2"), None, Lang::En);
+        let text = own_file(&slots, Some("a2"), None, None, Lang::En);
         let root: Value = serde_json::from_slice(&text).unwrap();
         assert_eq!(root["aktiv"], account_key("ben@example.org"));
         assert_eq!(parse_all(&text).len(), 1);
@@ -293,7 +319,7 @@ mod tests {
         };
         let now = 1_800_000_600.;
         let older = [shared("anna@example.com", 1_799_999_000)];
-        merge_menu(&mut menu, &slots, &older, None, now, &chrono::Utc, Lang::En);
+        merge_menu(&mut menu, &slots, &older, &[], now, &chrono::Utc, Lang::En);
         assert_eq!(menu[0].detail, "old");
 
         let all = [
@@ -306,7 +332,7 @@ mod tests {
             &mut menu,
             &slots,
             &all,
-            Some(&carl),
+            &[carl],
             now,
             &chrono::Utc,
             Lang::En,
@@ -315,6 +341,68 @@ mod tests {
         assert_eq!(others.len(), 1);
         assert_eq!(others[0].0, "Ultra 1234");
         assert!(others[0].1.starts_with("7d 20%"), "{}", others[0].1);
+    }
+
+    fn codex() -> SharedAccount {
+        SharedAccount {
+            konto: crate::codex_key("anna@example.com"),
+            provider: Some("codex".into()),
+            name: Some("Plus 1a2b".into()),
+            weekly: Some(1.),
+            gemessen: 1_800_000_000,
+            ..SharedAccount::default()
+        }
+    }
+
+    #[test]
+    fn codex_entry_survives_the_cut_and_leaves_the_rest_as_it_is() {
+        let slots: Vec<Account> = (0..25)
+            .map(|i| slot(&format!("s{i}"), "Work", &format!("u{i}@example.com")))
+            .collect();
+        let root = |slots: &[Account], codex: Option<&SharedAccount>| -> Value {
+            serde_json::from_slice(&own_file(slots, Some("s7"), None, codex, Lang::En)).unwrap()
+        };
+        let (without, with) = (root(&slots, None), root(&slots, Some(&codex())));
+        assert!(!without.to_string().contains("provider"), "{without}");
+        assert_eq!(with["aktiv"], without["aktiv"]);
+        let (old, new) = (without["konten"].as_array(), with["konten"].as_array());
+        let (old, new) = (old.unwrap(), new.unwrap());
+        assert_eq!((old.len(), new.len()), (ACCOUNTS_MAX, ACCOUNTS_MAX));
+        assert_eq!(new[..19], old[..19]);
+        assert_eq!(new[19]["provider"], "codex");
+        assert_eq!(new[19]["fable"], Value::Null);
+        // Nobody logged in to Claude: the Codex account does not become the active one.
+        assert_eq!(root(&[], Some(&codex()))["aktiv"], Value::Null);
+    }
+
+    #[test]
+    fn menu_marks_codex_accounts_and_never_gives_them_to_a_claude_slot() {
+        let slots = [slot("a1", "", "anna@example.com")];
+        let mut menu = [MenuItem {
+            id: "a1".into(),
+            title: "Anna".into(),
+            active: true,
+            detail: "old".into(),
+        }];
+        // Even with the key of the slot it stays a Codex account.
+        let same_key = SharedAccount {
+            konto: account_key("anna@example.com"),
+            gemessen: 1_800_000_300,
+            ..codex()
+        };
+        let claude = SharedAccount {
+            konto: "0123456789abcdef".into(),
+            provider: Some("claude".into()),
+            name: Some("Ultra 0123".into()),
+            ..SharedAccount::default()
+        };
+        let all = [same_key, claude, codex()];
+        let own = [crate::codex_key("anna@example.com")];
+        let now = 1_800_000_600.;
+        let others = merge_menu(&mut menu, &slots, &all, &own, now, &chrono::Utc, Lang::En);
+        let names: Vec<&str> = others.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["Codex · Plus 1a2b", "Ultra 0123"]);
+        assert_eq!(menu[0].detail, "old");
     }
 
     #[test]

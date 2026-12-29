@@ -14,6 +14,7 @@ use kadrell_core::SessionStatus;
 use kadrell_i18n::trd;
 
 use super::backend::HubGlobal;
+use super::codex;
 use super::hub::{Config, Hub, Notice, Share, Step, state_from};
 use super::lang;
 use super::logic::{StatusCounts, UsageShown};
@@ -62,7 +63,8 @@ impl UsageUi {
         } else {
             let accounts = state_from(state.settings.accounts_index().as_deref(), state.settings.active_account_id());
             let share = Share::new(&state.env.home, &state.env.config_dir(), state.profile.temporary);
-            Hub::system(accounts, state.profile.dir.join("usage-history.jsonl"), share, &config(state), now)
+            let codex = codex::reader(state.env.base.environment.clone(), state.env.home.clone());
+            Hub::system(accounts, state.profile.dir.join("usage-history.jsonl"), share, codex, &config(state), now)
         };
         UsageUi { hub: Arc::new(hub), history: Arc::new(Mutex::new(SessionHistory::default())), stats: None, notice: None, notice_kind: None, pending: VecDeque::new(), pressed: None, count_up: Default::default() }
     }

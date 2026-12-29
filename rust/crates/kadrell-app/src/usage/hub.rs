@@ -17,6 +17,7 @@ use kadrell_accounts::{
     UsageService, account_key, claude_json_email, claude_json_path, fetch_profile, live_token, merge_menu, own_file, parse_all,
 };
 
+use super::codex;
 use super::fake::Fake;
 
 /// Abstand der Nutzungsabfrage in Sekunden (Swift: 300).
@@ -143,6 +144,8 @@ pub struct Hub {
     secrets: Arc<dyn SecretStore>,
     fake: Option<Fake>,
     share: Option<Share>,
+    /// Nur wenn `usage.json` geschrieben wird, sonst braucht das Codex-Konto niemand.
+    codex: Option<Mutex<codex::Poll>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -151,13 +154,18 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl Hub {
     /// Mit dem Speicher des Systems und echtem Netz. `state` kommt aus den Einstellungen des Profils.
-    pub fn system(state: AccountsState, history_path: PathBuf, share: Share, cfg: &Config, now: f64) -> Hub {
+    pub fn system(state: AccountsState, history_path: PathBuf, share: Share, codex: codex::Reader, cfg: &Config, now: f64) -> Hub {
         let http: Arc<dyn HttpClient> = Arc::new(kadrell_accounts::UreqClient);
         let secrets: Arc<dyn SecretStore> = Arc::from(kadrell_accounts::default_secret_store());
         let mut hub = Hub::with(state, history_path, cfg, now, http, secrets, None);
-        hub.share = Some(share);
+        hub.share_with(share, codex);
         hub.publish(now, cfg.lang);
         hub
+    }
+
+    fn share_with(&mut self, share: Share, codex: codex::Reader) {
+        self.codex = share.write.then(|| Mutex::new(codex::Poll::new(codex, POLL_INTERVAL)));
+        self.share = Some(share);
     }
 
     /// Erfundene Konten und Werte, kein Netz, kein Speicher des Systems (`KADRELL_DEV_USAGE=fake`).
@@ -200,6 +208,7 @@ impl Hub {
             secrets,
             fake,
             share: None,
+            codex: None,
         };
         hub.publish(now, cfg.lang);
         hub
@@ -241,7 +250,11 @@ impl Hub {
         self.run_commands(now, cfg, &mut step);
         self.poll_usage(now, cfg, &mut step);
         self.poll_inactive(now);
-        self.collect_events(now, cfg, &mut step);
+        let accounts = self.collect_events(now, cfg, &mut step);
+        let codex = self.codex.as_ref().is_some_and(|c| lock(c).tick(now, cfg.lang));
+        if accounts || codex {
+            self.write_share(cfg.lang);
+        }
         self.publish(now, cfg.lang);
         step
     }
@@ -314,8 +327,8 @@ impl Hub {
         lock(&self.service).refresh_inactive(INACTIVE_MAX_AGE, now);
     }
 
-    /// Rückmeldungen des Kontendienstes: Verlauf, Speichern, Wechsel.
-    fn collect_events(&self, now: f64, cfg: &Config, step: &mut Step) {
+    /// Rückmeldungen des Kontendienstes: Verlauf, Speichern, Wechsel. `true`, wenn es welche gab.
+    fn collect_events(&self, now: f64, cfg: &Config, step: &mut Step) -> bool {
         let events = lock(&self.service).take_events();
         let any = !events.is_empty();
         let mut changed = false;
@@ -339,9 +352,7 @@ impl Hub {
         if changed || switched {
             step.persist = Some(self.persisted());
         }
-        if any {
-            self.write_share(cfg.lang);
-        }
+        any
     }
 
     /// Schreibt `usage.json` für andere Geräte: nach jeder Messung und jeder Änderung an den Konten.
@@ -357,7 +368,8 @@ impl Hub {
             let usage = lock(&self.usage);
             Some(LiveLogin { email, usage: CachedUsage::from_usage(usage.usage(), usage.measured_at()?) })
         });
-        let data = own_file(&slots, active.as_deref(), live, lang);
+        let codex = self.codex.as_ref().and_then(|c| lock(c).account().cloned());
+        let data = own_file(&slots, active.as_deref(), live, codex.as_ref(), lang);
         // Scheitert das Schreiben, sehen andere Geräte den alten Stand, die nächste Messung versucht es wieder.
         let _ = kadrell_core::json_file::write_atomic(&share.dir.join(OWN_FILE), &data);
     }
@@ -395,8 +407,9 @@ impl Hub {
             let service = lock(&self.service);
             let tz = Local;
             let mut menu = service.menu_items(now, &tz, lang);
-            let skip = own_login.filter(|_| service.active().is_none());
-            let others = merge_menu(&mut menu, service.accounts(), &shared, skip.as_deref(), now, &tz, lang);
+            let own_codex = self.codex.as_ref().and_then(|c| lock(c).account().map(|a| a.konto.clone()));
+            let skip: Vec<String> = own_login.filter(|_| service.active().is_none()).into_iter().chain(own_codex).collect();
+            let others = merge_menu(&mut menu, service.accounts(), &shared, &skip, now, &tz, lang);
             (
                 menu,
                 others,
@@ -539,7 +552,7 @@ mod tests {
             let secrets = MemorySecretStore::new().with(LIVE_SERVICE, "u", &live("tok-1"));
             let state = AccountsState { accounts: vec![account("a1", "anna@example.com")], active_id: Some("a1".into()) };
             let mut hub = hub(FakeHttp::json(200, body), secrets, state);
-            hub.share = Some(Share { dir: dir.clone(), claude_json: claude_json.clone(), write });
+            hub.share_with(Share { dir: dir.clone(), claude_json: claude_json.clone(), write }, Arc::new(|_, _| Ok(None)));
             hub.step(NOW, &cfg());
             hub
         };
@@ -550,6 +563,61 @@ mod tests {
         assert!(!text.contains('@') && !text.contains("tok-1"), "{text}");
         assert!(text.contains(&account_key("anna@example.com")) && text.contains("\"weekly\":25.0"), "{text}");
         assert_eq!(hub.view().others[0].0, "Ultra 0123");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Steps until `usage.json` holds the Codex entry, at most 30 seconds.
+    fn wait_for_codex(hub: &Hub, file: &std::path::Path, now: f64) -> String {
+        for _ in 0..300 {
+            hub.step(now, &cfg());
+            let text = std::fs::read_to_string(file).unwrap_or_default();
+            if text.contains("codex") {
+                return text;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        panic!("no Codex entry in {}", file.display());
+    }
+
+    /// A hub that writes to a fresh folder `name`.
+    fn sharing_hub(name: &str, http: FakeHttp, codex: codex::Reader) -> (Hub, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("kadrell-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let secrets = MemorySecretStore::new().with(LIVE_SERVICE, "u", &live("tok-1"));
+        let mut hub = hub(http, secrets, AccountsState::default());
+        hub.share_with(Share { claude_json: dir.join(".claude.json"), dir: dir.clone(), write: true }, codex);
+        (hub, dir)
+    }
+
+    #[test]
+    fn recorded_codex_answer_reaches_usage_json_without_email_and_ids() {
+        let codex: codex::Reader = Arc::new(|_, _| codex::tests::recorded(codex::tests::RECORDED));
+        let (hub, dir) = sharing_hub("codex-share-test", FakeHttp::offline(), codex);
+        let text = wait_for_codex(&hub, &dir.join(OWN_FILE), NOW);
+        for secret in ["@", "anna", "example", "user-", "0000-4000", "tok-1"] {
+            assert!(!text.contains(secret), "{secret} in {text}");
+        }
+        let key = kadrell_accounts::codex_key("anna@example.com");
+        let entry = format!(
+            r#"{{"aktiv":null,"konten":[{{"konto":"{key}","provider":"codex","name":"Plus {}","plan":"Plus","session":0.0,"weekly":1.0,"fable":null,"session_reset":1798567023,"weekly_reset":1799106057,"gemessen":1798549023}}]}}"#,
+            &key[..4]
+        );
+        assert_eq!(text, entry);
+        // The merged file brings this device's own account back: it is not one of another device.
+        std::fs::write(dir.join(ALL_FILE), &text).unwrap();
+        hub.step(NOW, &cfg());
+        assert!(hub.view().others.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The real `codex` of this machine: `cargo test -p kadrell-app real_codex -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "needs an installed Codex with a ChatGPT login"]
+    fn real_codex_account_reaches_usage_json() {
+        let env = std::env::vars().collect();
+        let codex = codex::reader(env, crate::ui::folders::home_dir());
+        let (hub, dir) = sharing_hub("codex-real-test", FakeHttp::offline(), codex);
+        println!("{}", wait_for_codex(&hub, &dir.join(OWN_FILE), crate::state::now_secs()));
         let _ = std::fs::remove_dir_all(dir);
     }
 

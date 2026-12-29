@@ -48,9 +48,9 @@ fn accounts(now: f64, usage: &Usage) -> AccountsState {
     AccountsState { accounts: vec![anna, ben], active_id: Some("a1".into()) }
 }
 
-/// Ein Konto, das nur auf einem anderen Gerät angemeldet ist.
+/// Konten, die nur auf einem anderen Gerät angemeldet sind: eins von Claude, eins von Codex.
 fn shared(now: f64) -> Vec<SharedAccount> {
-    vec![SharedAccount {
+    let claude = SharedAccount {
         konto: "3f9a0c1d2e4b5a69".into(),
         name: Some("Ultra 3f9a".into()),
         plan: Some("Ultra".into()),
@@ -58,7 +58,20 @@ fn shared(now: f64) -> Vec<SharedAccount> {
         weekly_reset: Some((now + 4. * DAY) as i64),
         gemessen: (now - 420.) as i64,
         ..SharedAccount::default()
-    }]
+    };
+    let codex = SharedAccount {
+        konto: "7be20c94d1f6a358".into(),
+        provider: Some(kadrell_accounts::CODEX.into()),
+        name: Some("Plus 7be2".into()),
+        plan: Some("Plus".into()),
+        session: Some(23.),
+        weekly: Some(8.),
+        session_reset: Some((now + 3. * HOUR) as i64),
+        weekly_reset: Some((now + 6. * DAY) as i64),
+        gemessen: (now - 180.) as i64,
+        ..SharedAccount::default()
+    };
+    vec![claude, codex]
 }
 
 /// Dreißig Tage Messungen alle 90 Minuten: das Wochenlimit steigt sägezahnartig und fällt mit dem Reset, das
