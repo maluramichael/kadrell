@@ -4,7 +4,7 @@
 
 use gpui::{
     AnyView, App, AppContext, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
-    Stateful, StatefulInteractiveElement, Styled, TextRun, Window, div, px,
+    Stateful, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use kadrell_i18n::trd;
 
@@ -13,10 +13,10 @@ use super::footer_model::{
 };
 use super::{status_color, text_color};
 use crate::Shell;
-use crate::theme::{self, Theme};
+use crate::theme::Theme;
 use crate::ui::chrome::{h_seam, v_seam};
 use crate::ui::overlay::{dialog_frame, raised};
-use crate::ui::theme as app_theme;
+use crate::ui::{text_width, theme as app_theme};
 
 const TEXT_SIZE: f32 = 11.;
 
@@ -47,19 +47,6 @@ pub fn access(entry: &FooterEntry) -> Access {
 /// Beschriftung der ganzen Leiste.
 pub fn bar_label() -> String {
     trd!("Statusleiste der Extensions")
-}
-
-/// Breite eines Textes in der Schrift der Leiste, in px.
-fn measure(window: &Window, text: &str) -> f32 {
-    let run = TextRun {
-        len: text.len(),
-        font: gpui::font(theme::FONT),
-        color: gpui::black(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    window.text_system().shape_line(SharedString::from(text.to_string()), px(TEXT_SIZE), &[run], None).width.as_f32()
 }
 
 /// Tooltip mit dem, was die Leiste zeigt.
@@ -145,7 +132,7 @@ fn seam_at(x: f32, t: &Theme) -> Div {
 pub fn footer_bar(entries: &[FooterEntry], window: &Window, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
     let t = app_theme(cx);
     let width = window.viewport_size().width.as_f32();
-    let (left, right) = layout(entries, width, &|s| measure(window, s));
+    let (left, right) = layout(entries, width, &|s| text_width(window, s, TEXT_SIZE));
     let mut body = div().relative().flex_none().w_full().h(px(height() - 2.)).text_color(t.fg);
     for p in &left {
         body = body.child(module(p.index, &entries[p.index], p, &t, cx)).child(seam_at(p.x + p.width, &t));

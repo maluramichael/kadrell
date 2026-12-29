@@ -61,3 +61,16 @@ pub mod tree_toolbar;
 pub fn theme(cx: &App) -> Theme {
     cx.global::<ThemeGlobal>().0
 }
+
+/// Width of a text in the interface font at this size, in px.
+pub fn text_width(window: &gpui::Window, text: &str, size: f32) -> f32 {
+    let run = gpui::TextRun {
+        len: text.len(),
+        font: gpui::font(crate::theme::FONT),
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window.text_system().shape_line(gpui::SharedString::from(text.to_string()), gpui::px(size), &[run], None).width.as_f32()
+}

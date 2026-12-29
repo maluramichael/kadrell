@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.2.1 (2026-12-29)
+
+- Fix: Das Konto-Menü zeigt die Nutzung jedes Accounts vollständig, auch Reset und Alter der Messung werden nicht mehr abgeschnitten.
+
 ## 2.2.0 (2026-12-29)
 
 - Feature: Das Konto-Menü zeigt auch die Accounts und Stände deiner anderen Geräte, wenn ein Abgleich sie mitbringt.

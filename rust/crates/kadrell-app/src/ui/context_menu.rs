@@ -9,7 +9,7 @@ use gpui::{
 
 use super::overlay::raised;
 use super::rename::Target;
-use super::theme;
+use super::{text_width, theme};
 use crate::Shell;
 use crate::state::Run;
 
@@ -81,6 +81,15 @@ impl Item {
     fn height(&self) -> f32 {
         if matches!(self, Item::Separator) { SEPARATOR } else { ROW }
     }
+
+    /// Text of the row.
+    fn label(&self) -> &str {
+        match self {
+            Item::Separator => "",
+            Item::Entry(label, _) | Item::Off(label) | Item::Sub(label, _) => label,
+            Item::Flag { label, .. } | Item::Layout { label, .. } => label,
+        }
+    }
 }
 
 actions!(kadrell_menu, [MenuUp, MenuDown, MenuLeft, MenuRight, MenuAccept, MenuClose]);
@@ -136,6 +145,29 @@ const ROW: f32 = 24.;
 const SEPARATOR: f32 = 7.;
 const WIDTH: f32 = 300.;
 const PAD: f32 = 4.;
+/// Inner padding of a row, left and right.
+const ROW_PAD: f32 = 8.;
+const TEXT_SIZE: f32 = 12.;
+/// Distance a menu keeps from the right and bottom edge of the window.
+const EDGE: f32 = 4.;
+
+/// Width of the main menu. Only the account menu grows with its longest row, because its usage lines end with the reset
+/// time and the age of the measurement; every other menu keeps `WIDTH`.
+fn main_width(items: &[Item], view: f32, measure: impl Fn(&str) -> f32) -> f32 {
+    if !items.iter().any(|i| matches!(i, Item::Entry(_, Cmd::Account(_)))) {
+        return WIDTH;
+    }
+    let text = items.iter().map(|i| measure(i.label())).fold(0., f32::max);
+    // The border takes 1 px on each side, one more against rounding.
+    let full = text.ceil() + 2. * (PAD + ROW_PAD) + 3.;
+    full.min(view - 2. * EDGE).max(WIDTH)
+}
+
+/// Left edge of a submenu beside its parent (`x`, `width`): on the right, at the edge of the window on the left.
+fn submenu_x(x: f32, width: f32, view: f32) -> f32 {
+    let right = x + width - 2.;
+    if right + WIDTH > view { (x - WIDTH + 2.).max(0.) } else { right }
+}
 
 fn entry(label: &str, cmd: Cmd) -> Item {
     Item::Entry(label.to_string(), cmd)
@@ -471,7 +503,8 @@ pub fn menu_layer<V: MenuHost>(menu: Option<&mut ContextMenu>, window: &mut Wind
     }
     let t = theme(cx);
     let view = window.viewport_size();
-    let panels = panels(menu, (view.width.as_f32(), view.height.as_f32()), &t, cx);
+    let width = main_width(&menu.items, view.width.as_f32(), |s| text_width(window, s, TEXT_SIZE));
+    let panels = panels(menu, width, (view.width.as_f32(), view.height.as_f32()), &t, cx);
     let (close, close_right) = (cx.listener(|this: &mut V, _, w, cx| this.host_dismiss(w, cx)), cx.listener(|this: &mut V, _, w, cx| this.host_dismiss(w, cx)));
     Some(
         div()
@@ -501,25 +534,25 @@ pub fn menu_layer<V: MenuHost>(menu: Option<&mut ContextMenu>, window: &mut Wind
 }
 
 /// Alle sichtbaren Ebenen als Flächen: das Hauptmenü bei `pos`, jedes Untermenü neben der Zeile, die es öffnet.
-fn panels<V: MenuHost>(menu: &ContextMenu, view: (f32, f32), t: &crate::theme::Theme, cx: &mut Context<V>) -> Vec<gpui::AnyElement> {
+fn panels<V: MenuHost>(menu: &ContextMenu, main_width: f32, view: (f32, f32), t: &crate::theme::Theme, cx: &mut Context<V>) -> Vec<gpui::AnyElement> {
     let mut out = Vec::new();
     let (mut x, mut y) = (menu.pos.x.as_f32(), menu.pos.y.as_f32());
     let height = |d: usize| menu.level(d).map_or(0., |l| l.iter().map(Item::height).sum::<f32>() + 2. * PAD);
-    x = x.min(view.0 - WIDTH - 4.).max(0.);
-    y = y.min(view.1 - height(0) - 4.).max(0.);
+    x = x.min(view.0 - main_width - EDGE).max(0.);
+    y = y.min(view.1 - height(0) - EDGE).max(0.);
     for depth in 0..menu.depth() {
         let Some(items) = menu.level(depth) else { break };
-        out.push(panel(menu, depth, items, (x, y), t, cx));
+        let width = if depth == 0 { main_width } else { WIDTH };
+        out.push(panel(menu, depth, items, (x, y, width), t, cx));
         let row_y = menu.row_top(depth, menu.cursor_at(depth).unwrap_or(0), y);
         // Nächste Ebene rechts daneben, am Rand des Fensters links.
-        let right = x + WIDTH - 2.;
-        x = if right + WIDTH > view.0 { (x - WIDTH + 2.).max(0.) } else { right };
-        y = row_y.min(view.1 - height(depth + 1) - 4.).max(0.);
+        x = submenu_x(x, width, view.0);
+        y = row_y.min(view.1 - height(depth + 1) - EDGE).max(0.);
     }
     out
 }
 
-fn panel<V: MenuHost>(menu: &ContextMenu, depth: usize, items: &[Item], at: (f32, f32), t: &crate::theme::Theme, cx: &mut Context<V>) -> gpui::AnyElement {
+fn panel<V: MenuHost>(menu: &ContextMenu, depth: usize, items: &[Item], at: (f32, f32, f32), t: &crate::theme::Theme, cx: &mut Context<V>) -> gpui::AnyElement {
     let marks = items.iter().any(|i| matches!(i, Item::Flag { .. } | Item::Layout { .. }));
     let cursor = menu.cursor_at(depth);
     let rows: Vec<_> = items.iter().enumerate().map(|(i, item)| row(depth, i, item, cursor == Some(i), marks, t, cx)).collect();
@@ -527,13 +560,13 @@ fn panel<V: MenuHost>(menu: &ContextMenu, depth: usize, items: &[Item], at: (f32
         .absolute()
         .left(px(at.0))
         .top(px(at.1))
-        .w(px(WIDTH))
+        .w(px(at.2))
         .py(px(PAD))
         .rounded(px(8.))
         .bg(raised(t))
         .border_1()
         .border_color(t.line)
-        .text_size(px(12.))
+        .text_size(px(TEXT_SIZE))
         .text_color(t.fg)
         .occlude()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -555,7 +588,7 @@ fn label_row(label: &str, color: gpui::Hsla, marks: bool, checked: bool, dot: Op
 fn row<V: MenuHost>(depth: usize, i: usize, item: &Item, on: bool, marks: bool, t: &crate::theme::Theme, cx: &mut Context<V>) -> gpui::AnyElement {
     let id = ("ctx", depth * 1000 + i);
     let face = |d: gpui::Stateful<gpui::Div>| {
-        let d = d.flex().items_center().h(px(ROW)).mx(px(PAD)).px(px(8.)).rounded(px(5.));
+        let d = d.flex().items_center().h(px(ROW)).mx(px(PAD)).px(px(ROW_PAD)).rounded(px(5.));
         if on { d.bg(t.bg) } else { d }
     };
     let hover = cx.listener(move |this, hovered: &bool, _, cx| {
@@ -696,6 +729,26 @@ mod tests {
         assert_eq!(seek(&items, 5, 1), None);
         let flag = Item::Flag { label: "x".into(), cmd: Cmd::Stop("x".into()), checked: true, enabled: false, dot: None };
         assert!(!flag.selectable());
+    }
+
+    #[test]
+    fn only_the_account_menu_grows_with_its_text() {
+        let measure = |s: &str| s.chars().count() as f32 * 7.;
+        let long = "x".repeat(70);
+        assert_eq!(main_width(&[e(&long)], 1200., measure), WIDTH, "other menus keep their width");
+        let account = |label: &str| entry(label, Cmd::Account(crate::usage::AccountCmd::Manage));
+        assert_eq!(main_width(&[account("short")], 1200., measure), WIDTH);
+        assert!(main_width(&[account(&long)], 1200., measure) >= 490. + 2. * (PAD + ROW_PAD) + 2.);
+        // Accounts of other devices are greyed out rows, they count as well.
+        assert!(main_width(&[Item::Off(long.clone()), account("short")], 1200., measure) > 500.);
+        assert_eq!(main_width(&[account(&long)], 400., measure), 392., "never wider than the window");
+    }
+
+    #[test]
+    fn submenu_opens_left_at_the_edge() {
+        assert_eq!(submenu_x(10., WIDTH, 1200.), 308.);
+        assert_eq!(submenu_x(896., WIDTH, 1200.), 598.);
+        assert_eq!(submenu_x(100., WIDTH, 500.), 0.);
     }
 
     #[test]
