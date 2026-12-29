@@ -7,12 +7,14 @@
 //!
 //! Zeiten sind Sekunden seit 1970. Geheimnisse landen nie im Log: es steht nirgends ein Token in einem Text.
 
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use chrono::Local;
 use kadrell_accounts::{
-    ALL_FILE, Account, AccountEvent, AccountService, AccountSettings, AccountsState, CachedUsage, HttpClient, LimitSource,
+    ALL_FILE, Account, AccountEvent, AccountService, AccountSettings, AccountsState, CachedUsage, HISTORY_FILE, HistoryKeys, HttpClient, LimitSource,
     LiveLogin, MenuItem, OWN_FILE, Outcome, PaceWarning, PaceWatch, SecretStore, Usage, UsageHistory, UsageSample,
     UsageService, account_key, claude_json_email, claude_json_path, fetch_profile, live_token, merge_menu, own_file, parse_all,
 };
@@ -123,6 +125,23 @@ pub struct Share {
 impl Share {
     pub fn new(home: &str, config_dir: &str, temporary: bool) -> Share {
         Share { dir: config_dir.into(), claude_json: claude_json_path(home, config_dir), write: !temporary }
+    }
+
+    /// Replaces the shared history with everything the local one holds.
+    fn write_history(&self, keys: &HistoryKeys, samples: &[UsageSample]) {
+        let file = keys.file(samples);
+        eprintln!("kadrell: {HISTORY_FILE}: {} rows read, {} lines written, {} rows without a known account left out", samples.len(), file.lines, file.left_out);
+        if let Err(e) = kadrell_core::json_file::write_atomic(&self.dir.join(HISTORY_FILE), &file.data) {
+            eprintln!("kadrell: {HISTORY_FILE}: {e}");
+        }
+    }
+
+    /// Appends one measurement. If that fails, the next start brings it from the local history.
+    fn append_history(&self, line: &str) {
+        let file = OpenOptions::new().create(true).append(true).open(self.dir.join(HISTORY_FILE));
+        if let Err(e) = file.and_then(|mut f| f.write_all(line.as_bytes())) {
+            eprintln!("kadrell: {HISTORY_FILE}: {e}");
+        }
     }
 }
 
@@ -246,7 +265,7 @@ impl Hub {
             return step;
         }
         lock(&self.service).set_settings(cfg.account.clone());
-        self.first_time(now);
+        self.first_time(now, cfg.lang);
         self.run_commands(now, cfg, &mut step);
         self.poll_usage(now, cfg, &mut step);
         self.poll_inactive(now);
@@ -259,8 +278,8 @@ impl Hub {
         step
     }
 
-    /// Einmal beim Start: Stufen der Konten und E-Mail des angemeldeten Kontos nachladen.
-    fn first_time(&self, now: f64) {
+    /// Einmal beim Start: Stufen der Konten und E-Mail des angemeldeten Kontos nachladen, Verlauf für andere Geräte bauen.
+    fn first_time(&self, now: f64, lang: kadrell_accounts::Lang) {
         {
             let mut timing = lock(&self.timing);
             if std::mem::replace(&mut timing.started, true) {
@@ -268,6 +287,10 @@ impl Hub {
             }
         }
         lock(&self.service).load_tiers(now);
+        if let Some(share) = self.writable_share() {
+            let samples = lock(&self.history).read();
+            share.write_history(&self.history_keys(lang), &samples);
+        }
         self.refresh_email();
     }
 
@@ -343,7 +366,7 @@ impl Hub {
                         step.notices.push(Notice::AutoSwitched(account.title(cfg.lang)));
                     }
                 }
-                AccountEvent::UsageStored(id, cached) => lock(&self.history).append(UsageSample::from_cached(&id, &cached)),
+                AccountEvent::UsageStored(id, cached) => self.record_history(&id, &cached, cfg.lang),
             }
         }
         if switched {
@@ -355,9 +378,28 @@ impl Hub {
         any
     }
 
+    fn writable_share(&self) -> Option<&Share> {
+        self.share.as_ref().filter(|s| s.write)
+    }
+
+    fn history_keys(&self, lang: kadrell_accounts::Lang) -> HistoryKeys {
+        HistoryKeys::new(lock(&self.service).accounts(), lang)
+    }
+
+    /// Adds a measurement to the local history and to the one for other devices.
+    fn record_history(&self, id: &str, cached: &CachedUsage, lang: kadrell_accounts::Lang) {
+        let sample = UsageSample::from_cached(id, cached);
+        if let Some(share) = self.writable_share().filter(|_| !sample.is_empty())
+            && let Some(line) = self.history_keys(lang).line(&sample)
+        {
+            share.append_history(&line);
+        }
+        lock(&self.history).append(sample);
+    }
+
     /// Schreibt `usage.json` für andere Geräte: nach jeder Messung und jeder Änderung an den Konten.
     fn write_share(&self, lang: kadrell_accounts::Lang) {
-        let Some(share) = self.share.as_ref().filter(|s| s.write) else { return };
+        let Some(share) = self.writable_share() else { return };
         let (slots, active) = {
             let service = lock(&self.service);
             (service.accounts().to_vec(), service.active_id().map(str::to_string))
@@ -384,7 +426,7 @@ impl Hub {
         // Die Messung kann weitere Rückmeldungen erzeugt haben (Merken, Speichern).
         for event in lock(&self.service).take_events() {
             if let AccountEvent::UsageStored(id, cached) = event {
-                lock(&self.history).append(UsageSample::from_cached(&id, &cached));
+                self.record_history(&id, &cached, cfg.lang);
             }
         }
     }
@@ -618,6 +660,36 @@ mod tests {
         let codex = codex::reader(env, crate::ui::folders::home_dir());
         let (hub, dir) = sharing_hub("codex-real-test", FakeHttp::offline(), codex);
         println!("{}", wait_for_codex(&hub, &dir.join(OWN_FILE), crate::state::now_secs()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_shared_history_is_built_at_start_and_grows_with_each_measurement() {
+        let dir = std::env::temp_dir().join(format!("kadrell-shared-history-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let local = dir.join("usage-history.jsonl");
+        let old = "{\"t\":1799990100.5,\"account\":\"a1\",\"weekly\":20}\n{\"t\":1799990200.5,\"account\":\"a1\",\"weekly\":21}\n{\"t\":1799990200.5,\"account\":\"current\",\"weekly\":9}\n";
+        std::fs::write(&local, old).unwrap();
+        let body = r#"{"seven_day":{"utilization":25,"resets_at":"2030-01-05T10:00:00Z"}}"#;
+        let run = |write: bool| {
+            let secrets = MemorySecretStore::new().with(LIVE_SERVICE, "u", &live("tok-1"));
+            let state = AccountsState { accounts: vec![account("a1", "anna@example.com")], active_id: Some("a1".into()) };
+            let mut hub = Hub::with(state, local.clone(), &cfg(), NOW, Arc::new(FakeHttp::json(200, body)), Arc::new(secrets), None);
+            hub.share = Some(Share { dir: dir.clone(), claude_json: dir.join(".claude.json"), write });
+            hub
+        };
+        run(false).first_time(NOW, cfg().lang);
+        assert!(!dir.join(HISTORY_FILE).exists(), "a temporary profile never writes");
+        let hub = run(true);
+        hub.first_time(NOW, cfg().lang);
+        assert_eq!(std::fs::read_to_string(&local).unwrap(), old, "the local history is only read");
+        hub.step(NOW, &cfg());
+        let text = std::fs::read_to_string(dir.join(HISTORY_FILE)).unwrap();
+        assert!(!text.contains('@') && !text.contains("tok-1"), "{text}");
+        let lines: Vec<serde_json::Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        let values: Vec<_> = lines.iter().map(|l| (l["gemessen"].as_i64(), l["weekly"].as_f64())).collect();
+        assert_eq!(values, [(Some(1_799_990_200), Some(21.)), (Some(NOW as i64), Some(25.))]);
+        assert!(std::fs::read_to_string(&local).unwrap().starts_with(old), "and only grows by its own measurement");
         let _ = std::fs::remove_dir_all(dir);
     }
 

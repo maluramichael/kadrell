@@ -88,10 +88,14 @@ impl UsageHistory {
 
     pub fn samples(&mut self) -> &[UsageSample] {
         if self.loaded.is_none() {
-            let data = std::fs::read(&self.path).unwrap_or_default();
-            self.loaded = Some(Self::parse(&data));
+            self.loaded = Some(self.read());
         }
         self.loaded.as_deref().unwrap_or_default()
+    }
+
+    /// The whole file from disk, without keeping it in memory.
+    pub fn read(&self) -> Vec<UsageSample> {
+        Self::parse(&std::fs::read(&self.path).unwrap_or_default())
     }
 
     /// Eine Zeile je Messung; kaputte (etwa angeschnittene) Zeilen werden übersprungen.

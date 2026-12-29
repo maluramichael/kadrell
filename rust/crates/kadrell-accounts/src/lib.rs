@@ -26,6 +26,7 @@ mod oauth;
 mod pace;
 mod secret;
 mod share;
+mod shared_history;
 mod stats;
 mod stats_series;
 pub mod testing;
@@ -55,6 +56,7 @@ pub use share::{
     ALL_FILE, LiveLogin, OWN_FILE, SharedAccount, account_key, claude_json_email, claude_json_path,
     merge_menu, own_file, parse_all,
 };
+pub use shared_history::{HISTORY_FILE, HistoryFile, HistoryKeys};
 pub use stats::{KeyValueStore, MemoryKeyValues, Stats, StatsKey};
 pub use stats_series::{
     AccountLimits, Cal, DayMark, LimitKind, LimitPoint, LimitSource, LimitStats, ProjectCount,

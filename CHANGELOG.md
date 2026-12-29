@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.4.0 (2026-12-29)
+
+- Feature: Kadrell legt auch den Verlauf der Nutzung im Claude-Ordner ab, ohne Zugangsdaten und E-Mail-Adressen, damit sich die Verläufe mehrerer Geräte zusammenführen lassen.
+
 ## 2.3.0 (2026-12-29)
 
 - Feature: Das Konto-Menü zeigt auch die Codex-Accounts deiner anderen Geräte, mit „Codex“ davor.
