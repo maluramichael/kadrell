@@ -9,3 +9,4 @@ booster-report.html
 tools/deploy.local.env
 windows/target/
 .tmp/
+__pycache__/

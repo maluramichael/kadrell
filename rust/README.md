@@ -42,7 +42,16 @@ installer silently. Sessions keep running, the new version starts with the next 
 the installer (`cargo build`) opens the download instead.
 
 `tools/release-windows.sh` builds installer, checksum and manifest into `target/dist-windows/`, `--upload` also copies them
-to the server. `KADRELL_DEV_MANIFEST=<url>` points the check at a local manifest for testing.
+to the server (installer first, manifest last). `--upload` is guarded:
+
+- it stops on uncommitted changes, on a HEAD that is not on `origin/master` and if the published manifest cannot be read;
+- it does nothing if the published version is the same or newer, or if all changelog lines since it are Mac only
+  (`Fix: Mac: …`);
+- the notes are the changelog lines of all versions since the published one, without the Mac only lines.
+
+The logic for versions and notes is in `tools/windows_release.py`, its test runs with
+`uv run --no-project python -m unittest discover -s tools`. `KADRELL_DEV_MANIFEST=<url>` points the check at a local
+manifest for testing.
 
 ## Crates
 

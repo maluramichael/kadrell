@@ -97,4 +97,7 @@ Several sessions can work at the same time: each in its own worktree with its ow
 Distributed with Developer ID and notarization, download at https://kadrell.malura.de, deliberately not through the Mac
 App Store (the sandbox would take the agents' access to `~/.claude`, project folders and keychain). `tools/release.sh`
 builds, signs, notarizes and uploads the Mac app. The exact steps are in the private runbook and only run on the Mac.
-There is no published Windows build yet (`rust/tools/installer-windows.sh` builds the installer).
+
+Windows is published unsigned from the same download folder: after pushing a new version to `master` from a Windows
+machine, run `rust/tools/release-windows.sh --upload` (it decides itself whether there is something to publish). A
+machine without server access says so on its card and finishes anyway.
