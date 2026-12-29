@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.5.2 (2026-12-29)
+
+- Fix: Mac: Beim Beenden oder Abschalten einer Extension laufen auch Programme nicht mehr weiter, die sie genau in diesem Moment startet.
+
 ## 2.5.1 (2026-12-29)
 
 - Fix: Mac: Stürzt eine Extension ab, laufen die von ihr gestarteten Programme nicht mehr im Hintergrund weiter.

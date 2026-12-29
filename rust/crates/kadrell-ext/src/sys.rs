@@ -169,9 +169,26 @@ pub fn descendants(pid: u32) -> Vec<u32> {
 /// gestartetes Kind liegt in einer eigenen Gruppe, ein Signal an die Gruppe des Helfers erreicht es nicht, und stirbt
 /// der Helfer, laufen die Kinder weiter. Darum vor jedem Signal an einen Helfer aufrufen, auch vor dem sanften: danach
 /// hängen die Kinder nicht mehr an ihm.
+///
+/// Listet erneut, bis nichts Neues mehr auftaucht: SIGSTOP wirkt nicht sofort, ein Start, der gerade läuft, bringt sein
+/// Kind erst nach der ersten Prozessliste hervor.
 pub fn kill_descendants(pid: u32) {
+    let mut seen: Vec<u32> = Vec::new();
+    for round in 0..MAX_KILL_ROUNDS {
+        let ids = descendants(pid);
+        if round > 0 && ids.iter().all(|id| seen.contains(id)) {
+            return;
+        }
+        kill_processes(&ids);
+        seen.extend(ids);
+    }
+}
+
+/// Obergrenze für `kill_descendants`, falls Nachkommen schneller neue Prozesse starten, als sie beendet werden.
+const MAX_KILL_ROUNDS: usize = 10;
+
+fn kill_processes(ids: &[u32]) {
     use sysinfo::{Pid, ProcessesToUpdate, System};
-    let ids = descendants(pid);
     if ids.is_empty() {
         return;
     }
