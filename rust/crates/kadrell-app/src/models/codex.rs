@@ -19,7 +19,7 @@ pub fn flags(session: &Session, s: &Settings) -> CodexFlags {
 
 /// Programm und Argumente davor. npm legt unter Windows nur `codex.cmd` ab, und `cmd.exe` deutet Sonderzeichen im Prompt
 /// um: dann startet Kadrell wie der Wrapper selbst `node codex.js`. Andere Wrapper (pnpm, Volta) laufen unverändert.
-fn program(binary: &str, is_file: &dyn Fn(&str) -> bool) -> (String, Vec<String>) {
+pub(crate) fn program(binary: &str, is_file: &dyn Fn(&str) -> bool) -> (String, Vec<String>) {
     if runs_in_cmd(binary) {
         let dir = paths::parent(binary);
         let script = paths::join(&dir, "node_modules/@openai/codex/bin/codex.js");

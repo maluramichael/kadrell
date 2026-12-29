@@ -1,6 +1,6 @@
 # Usage files
 
-Kadrell exchanges the usage of the Claude accounts with other devices through two files in the Claude Code data folder
+Kadrell exchanges the usage of the Claude and Codex accounts with other devices through two files in the Claude Code data folder
 (`~/.claude`, or `CLAUDE_CONFIG_DIR`). Kadrell talks to no server for this and holds no key: something else (a runner,
 a sync tool) carries the data between devices.
 
@@ -25,6 +25,18 @@ A temporary profile (`--profile tmp`) never writes it.
       "session_reset": null,
       "weekly_reset": 1798027200,
       "gemessen": 1797540458
+    },
+    {
+      "konto": "7be20c94d1f6a358",
+      "provider": "codex",
+      "name": "Plus 7be2",
+      "plan": "Plus",
+      "session": 23.0,
+      "weekly": 8.0,
+      "fable": null,
+      "session_reset": 1797551258,
+      "weekly_reset": 1798058858,
+      "gemessen": 1797540458
     }
   ]
 }
@@ -32,21 +44,30 @@ A temporary profile (`--profile tmp`) never writes it.
 
 | Field | Meaning |
 |---|---|
-| `aktiv` | key of the account that is logged in on this device, or `null` |
-| `konto` | first 16 hex characters of `sha256(e-mail in lower case)`, the same on every device |
+| `aktiv` | key of the Claude account that is logged in on this device, or `null`; never a Codex account |
+| `konto` | first 16 hex characters of `sha256(e-mail in lower case)`, the same on every device; for Codex of `sha256("codex:" + e-mail in lower case)`, so the same e-mail gives two keys |
+| `provider` | `"codex"` for a Codex account; missing for a Claude account |
 | `name` | alias from Kadrell if it holds no `@`, otherwise plan name and 4 characters of the key (at most 40) |
 | `plan` | plan name (at most 32), may be `null` |
-| `session`, `weekly`, `fable` | used percent, 0 to 100, may be `null` (Ultra has no 5 hour limit) |
+| `session`, `weekly`, `fable` | used percent, 0 to 100, may be `null` (Ultra has no 5 hour limit, Codex no `fable`) |
 | `session_reset`, `weekly_reset` | Unix seconds, may be `null` |
 | `gemessen` | Unix seconds of the measurement |
 
-At most 20 accounts, the active one first. Accounts without a measurement are left out. The e-mail comes from the
-account slot; without an active slot it is `oauthAccount.emailAddress` of `.claude.json`.
+At most 20 accounts, the active one first, the Codex account last (the cut never drops it). Accounts without a
+measurement are left out. The e-mail comes from the account slot; without an active slot it is
+`oauthAccount.emailAddress` of `.claude.json`.
+
+### The Codex account
+
+Every 5 minutes Kadrell starts `codex app-server`, asks `account/read` and `account/rateLimits/read` and ends it again.
+The windows are told apart by `windowDurationMins`: 300 is `session`, 10080 is `weekly`, a missing one is `null`. There
+is no entry without Codex, without a login, or with an API key or Bedrock instead of a ChatGPT plan. When a reading
+fails, the last entry stays with its old `gemessen`. Kadrell does not read `~/.codex/auth.json`.
 
 ## `usage-alle.json`: read by Kadrell
 
-All devices, one entry per account with its newest measurement. Kadrell reads only `konten`, with the fields above;
-other keys are ignored, a missing or broken file counts as empty.
+All devices, one entry per account with its newest measurement. Kadrell reads only `konten`, with the fields above
+(`provider` may also be `"claude"`); other keys are ignored, a missing or broken file counts as empty.
 
 The account menu shows accounts without a local slot under "Other devices", and for a local slot the newer of the two
-measurements.
+measurements. Accounts of another provider carry its name ("Codex · Plus 7be2") and never count for a Claude slot.

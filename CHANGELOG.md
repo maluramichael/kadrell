@@ -2,6 +2,11 @@
 
 Neueste Version oben.
 
+## 2.3.0 (2026-12-29)
+
+- Feature: Das Konto-Menü zeigt auch die Codex-Accounts deiner anderen Geräte, mit „Codex“ davor.
+- Feature: Kadrell gibt neben den Claude-Accounts auch die Nutzung deines angemeldeten Codex-Accounts an andere Geräte weiter, ohne Zugangsdaten und E-Mail-Adresse.
+
 ## 2.2.2 (2026-12-29)
 
 - Fix: Unter Windows geht das Schließen von Kacheln und das Beenden der App auf ausgelasteten Rechnern deutlich schneller.
