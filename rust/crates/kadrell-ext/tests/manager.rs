@@ -286,36 +286,42 @@ fn too_large_panel_counts_as_crash() {
             local children = {}
             for i = 1, 2001 do children[i] = { type = "text", text = "x" } end
             kadrell.panel.set({ title = "A", children = children })
-            kadrell.after(0, function() while true do end end)
+            kadrell.after(0, function()
+                local t = os.clock()
+                while os.clock() - t < 5 do end
+                kadrell.log("überlebt")
+                while true do end
+            end)
         end)"#,
         None,
     );
     fx.manager.set_enabled("a", true);
     fx.manager.emit("app.ready", app_ready());
+    // Am Log ablesen, nicht am Zustand: 1 s nach dem Absturz startet der Manager die Extension neu, unter Last dauert
+    // schon ein Blick in die Prozessliste länger, und der Zustand ist dann nicht mehr `Failed`.
+    let crash = ExtensionState::Failed(tr_args(
+        "Panel zu groß ({0} Knoten, höchstens {1})",
+        "Panel too large ({0} nodes, at most {1})",
+        &["2001", "2000"],
+    ))
+    .label();
     assert!(
-        wait_until(5.0, || matches!(
-            fx.manager.state("a"),
-            ExtensionState::Failed(_)
-        )),
+        wait_until(5.0, || fx.manager.log("a").contains(&crash)),
         "{:?}",
-        fx.manager.state("a")
+        fx.manager.log("a")
     );
+    assert!(fx.manager.panels().is_empty());
+    // Verhindert weitere Neustarts. Den abgestürzten Prozess beendet das nicht, der muss schon weg sein.
+    fx.manager.set_enabled("a", false);
     assert!(
         wait_until(1.0, || fx.helpers() == 0),
         "Helper lebt nach dem zu großen Panel weiter"
     );
-    let ExtensionState::Failed(reason) = fx.manager.state("a") else {
-        panic!()
-    };
-    assert_eq!(
-        reason,
-        tr_args(
-            "Panel zu groß ({0} Knoten, höchstens {1})",
-            "Panel too large ({0} nodes, at most {1})",
-            &["2001", "2000"]
-        )
+    // Sonst hätte ihn erst der Ping-Wächter (10 s nach dem Start) beendet, nicht das zu große Panel.
+    assert!(
+        !fx.log_contains("a", "überlebt"),
+        "Helper wurde nach dem zu großen Panel nicht sofort beendet"
     );
-    assert!(fx.manager.panels().is_empty());
 }
 
 /// Abschalten während des Starts, sofort wieder an. Das späte ready des alten Prozesses darf den neuen Start nicht
