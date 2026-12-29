@@ -261,6 +261,7 @@ fn ping_kill_kills_exec_children() {
 /// Log-Zeilen zählen nicht zur Flutgrenze, sie werden gedrosselt wie stderr: höchstens 50 pro Sekunde plus Sammelzeile.
 #[test]
 fn log_flood_is_throttled_not_killed() {
+    let begin = Instant::now();
     let l = launch_ready(
         r#"kadrell.on("app.ready", function() for i = 1, 1000 do kadrell.log(i) end end)"#,
     );
@@ -271,7 +272,9 @@ fn log_flood_is_throttled_not_killed() {
         .iter()
         .filter(|m| matches!(m, M::Log { .. }))
         .count();
-    assert!(logs <= 50, "{logs}");
+    // Wie bei stderr unten: die Grenze wächst mit der Dauer, erst zählen, dann die Zeit nehmen.
+    let windows = begin.elapsed().as_secs() as usize + 1;
+    assert!(logs <= windows * 50, "{logs} Zeilen in {windows} Fenstern");
     assert!(
         l.log.stderr().iter().any(|s| is_skipped_summary(s)),
         "{:?}",
@@ -324,6 +327,7 @@ fn stderr_lines_are_forwarded_and_clipped() {
 /// stderr ist gedrosselt: höchstens 50 Zeilen pro Sekunde, der Rest als Sammelzeile, kein Kill.
 #[test]
 fn stderr_flood_is_throttled_not_killed() {
+    let begin = Instant::now();
     let l = launch_ready(
         r#"kadrell.on("app.ready", function() for i = 1, 100000 do io.write(i, "\n") end end)
         kadrell.on("done", function() kadrell.panel.set{title = "done", children = {}} end)"#,
@@ -340,7 +344,10 @@ fn stderr_flood_is_throttled_not_killed() {
         "keine Sammelzeile"
     );
     let stderr = l.log.stderr();
-    assert!(stderr.len() < 200, "{}", stderr.len());
+    // Die Grenze wächst mit der Dauer (unter Last läuft die Flut länger als ein paar Sekunden): je angefangener Sekunde
+    // ein Fenster mit 50 Zeilen und einer Sammelzeile. Erst lesen, dann die Zeit nehmen.
+    let windows = begin.elapsed().as_secs() as usize + 1;
+    assert!(stderr.len() <= windows * 51, "{} Zeilen in {windows} Fenstern", stderr.len());
     assert!(
         stderr.iter().any(|s| is_skipped_summary(s)),
         "{:?}",
