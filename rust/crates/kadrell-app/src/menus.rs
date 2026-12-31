@@ -236,7 +236,7 @@ fn session_menu(ctx: &MenuContext) -> MenuDef {
         vec![
             gated(ctx, focused && !flags.attached, de!("Fortsetzen"), shortcut_mac_only("⌘R"), ResumeSession),
             gated(ctx, flags.attached, de!("Stoppen"), shortcut_mac_only("⌘."), StopSession),
-            gated(ctx, focused, de!("Umbenennen"), "F2".to_string(), RenameSession),
+            gated(ctx, focused, de!("Umbenennen"), ctx.binding(HotkeyAction::RenameSession), RenameSession),
             gated(ctx, focused, de!("Gruppe umbenennen"), none(), RenameGroup),
             gated(ctx, focused, de!("Entfernen …"), none(), CloseSession),
             Entry::Separator,
@@ -282,7 +282,6 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(key("cmd-enter"), NewSessionHere, None),
         KeyBinding::new(key("cmd-t"), NewTerminal, None),
         KeyBinding::new(key("cmd-shift-enter"), ZoomTile, None),
-        KeyBinding::new("f2", RenameSession, None),
         KeyBinding::new("shift-f10", ShowContextMenu, None),
     ]);
     // Windows: F10 öffnet das Zahnrad-Menü (wie die Menüleiste unter Windows), der Mac hat das System-Menü.
@@ -543,6 +542,21 @@ mod tests {
             _ => None,
         });
         assert_eq!(zoom.as_deref(), Some("Alt+Z"));
+    }
+
+    #[test]
+    fn session_rename_menu_uses_the_configured_binding() {
+        let ctx = MenuContext {
+            live: true,
+            session: Some(Default::default()),
+            bindings: vec![(HotkeyAction::RenameSession, "⌘F2".into())],
+            ..MenuContext::default()
+        };
+        let rename = menu_named(&ctx, "Session").into_iter().find_map(|entry| match entry {
+            Entry::Item { key: "Umbenennen", shortcut, .. } => Some(shortcut),
+            _ => None,
+        });
+        assert_eq!(rename.as_deref(), Some("⌘F2"));
     }
 
     #[test]

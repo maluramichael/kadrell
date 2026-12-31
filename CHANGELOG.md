@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.5.5 (2026-12-31)
+
+- Fix: Eine geänderte Belegung zum Umbenennen ersetzt F2 sofort, auch im Session-Menü.
+
 ## 2.5.4 (2026-12-29)
 
 - Fix: Der Tipp zu wartenden Sessions ist jetzt auch in schmalen Fenstern zu sehen.

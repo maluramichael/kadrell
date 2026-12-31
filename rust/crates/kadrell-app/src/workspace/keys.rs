@@ -139,6 +139,26 @@ mod tests {
         Table::new(&Settings::default(), platform)
     }
 
+    fn event_for(hotkey: &Hotkey, platform: Platform) -> KeyInput {
+        let physical = Physical::from_bits(hotkey.mods);
+        match platform {
+            Platform::Mac => KeyInput {
+                control: hotkey.has(mods::CONTROL),
+                alt: hotkey.has(mods::OPTION),
+                shift: hotkey.has(mods::SHIFT),
+                platform: hotkey.has(mods::COMMAND),
+                key: gpui_key(&hotkey.key).unwrap(),
+            },
+            Platform::Windows => KeyInput {
+                control: physical.ctrl,
+                alt: physical.alt,
+                shift: physical.shift,
+                platform: false,
+                key: gpui_key(&hotkey.key).unwrap(),
+            },
+        }
+    }
+
     #[test]
     fn defaults_dispatch_to_their_actions() {
         let t = table(Platform::Windows);
@@ -264,6 +284,24 @@ mod tests {
         assert!(t.refresh(&settings));
         assert_eq!(t.lookup(&alt("y")), None);
         assert_eq!(t.key_of(HotkeyAction::Zoom), None);
+    }
+
+    #[test]
+    fn every_configurable_hotkey_replaces_its_previous_dispatch() {
+        for platform in [Platform::Mac, Platform::Windows] {
+            for &action in HotkeyAction::ALL {
+                let mut settings = Settings::default();
+                let mut table = Table::new(&settings, platform);
+                let previous = table.key_of(action).cloned();
+                let replacement = Hotkey::new(mods::COMMAND | mods::SHIFT, "F12");
+                assign(&mut settings, action, Some(replacement.clone()));
+                assert!(table.refresh(&settings), "{platform:?} {action:?} refreshes");
+                assert_eq!(table.lookup(&event_for(&replacement, platform)), Some(action), "{platform:?} {action:?} uses its new binding");
+                if let Some(previous) = previous.filter(|old| *old != replacement && !old.key.is_empty()) {
+                    assert_ne!(table.lookup(&event_for(&previous, platform)), Some(action), "{platform:?} {action:?} no longer owns its old binding");
+                }
+            }
+        }
     }
 
     #[test]
