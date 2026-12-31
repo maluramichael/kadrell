@@ -113,8 +113,8 @@ von der Tabelle oben:
   Kachel ausführt.
 - Nach einer Freigabe meldet erst `PostToolUse` wieder „arbeitet“, ein Ereignis für die Antwort selbst gibt es nicht.
 - `SessionStart` feuert erst mit der ersten Eingabe. Eine Kachel ohne Eingabe hat keine Konversation und startet neu.
-- Modelle und ihre Effort-Stufen stehen in `~/.codex/models_cache.json`, ein Flag für Effort gibt es nicht
-  (`-c model_reasoning_effort`).
+- The model cache lists each model's effort levels. Kadrell passes the selected level to the interactive CLI with
+  `--profile`, using a separate configuration file in the selected account's Codex home.
 
 ## Nebenbefund: Claude Code mit fremden Backends
 

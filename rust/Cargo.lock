@@ -2607,7 +2607,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "embed-resource",
  "kadrell-app",
@@ -2621,7 +2621,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-accounts"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "chrono",
  "kadrell-i18n",
@@ -2636,7 +2636,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-app"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "async-channel",
  "chrono",
@@ -2664,17 +2664,18 @@ dependencies = [
 
 [[package]]
 name = "kadrell-claude"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "serde",
  "serde_json",
+ "toml_edit 0.22.27",
  "unicode-normalization",
  "uuid",
 ]
 
 [[package]]
 name = "kadrell-control"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "kadrell-core",
  "libc",
@@ -2686,7 +2687,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-core"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "plist",
  "serde",
@@ -2696,7 +2697,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-ext"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "flate2",
  "libc",
@@ -2711,7 +2712,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-i18n"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -2722,7 +2723,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-models"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "kadrell-claude",
  "kadrell-core",
@@ -2735,7 +2736,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-term"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "alacritty_terminal",
  "async-channel",
@@ -2748,7 +2749,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell-tray"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "block2 0.6.2",
  "kadrell-i18n",

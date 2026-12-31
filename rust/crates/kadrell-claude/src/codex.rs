@@ -4,7 +4,7 @@
 //! sie den Hooks (`session_id`). Bis zur ersten Meldung steht in `Session.session_id` deshalb noch der Schlüssel der
 //! Kachel, danach startet sie mit `codex resume <id>`.
 //!
-//! Die Hooks gelten per `-c` nur für den gestarteten Prozess, Kadrell schreibt nichts nach `~/.codex`. Codex fragt
+//! Die Hooks gelten per `-c` nur für den gestarteten Prozess. Codex fragt
 //! einmal, ob es ihnen vertrauen soll, und merkt sich die Antwort am Wortlaut der Hook-Zeile: [`HOOK_COMMAND`] muss
 //! deshalb überall gleich lauten (kein Pfad, keine Version).
 
@@ -12,6 +12,10 @@ use crate::hook::{self, HookReport};
 use crate::paths;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io;
+use std::path::Path;
 
 /// Startmodus in den Einstellungen, `""` = Standard aus der Codex-Konfiguration.
 pub const MODES: [&str; 5] = ["", "read-only", "workspace-write", "approve-for-me", "bypass"];
@@ -38,7 +42,7 @@ pub struct CodexFlags {
 /// Argumente für `codex`. `thread` ist die Id einer bekannten Konversation; der Prompt gilt nur für eine neue.
 ///
 /// `--no-daemon`: mit dem gemeinsamen Hintergrundserver liefen die Hooks in dessen Prozess, ohne die Umgebung der Kachel.
-pub fn launch_args(thread: Option<&str>, flags: &CodexFlags, prompt: Option<&str>) -> Vec<String> {
+pub fn launch_args(thread: Option<&str>, flags: &CodexFlags, prompt: Option<&str>, codex_home: &Path) -> io::Result<Vec<String>> {
     let mut args: Vec<String> = thread.map(|t| vec!["resume".into(), t.into()]).unwrap_or_default();
     args.push("--no-daemon".into());
     args.extend(mode_args(&flags.mode).iter().map(|a| a.to_string()));
@@ -46,7 +50,7 @@ pub fn launch_args(thread: Option<&str>, flags: &CodexFlags, prompt: Option<&str
         args.extend(["--model".into(), flags.model.clone()]);
     }
     if !flags.effort.is_empty() {
-        args.extend(["-c".into(), format!("model_reasoning_effort='{}'", flags.effort)]);
+        args.extend(["--profile".into(), effort_profile(codex_home, &flags.effort)?]);
     }
     for (event, timeout) in EVENTS {
         // TOML-Literale in einfachen Anführungszeichen: unter Windows nichts, was eine Kommandozeile umdeuten könnte.
@@ -55,7 +59,32 @@ pub fn launch_args(thread: Option<&str>, flags: &CodexFlags, prompt: Option<&str
     if let Some(p) = prompt.filter(|p| !p.is_empty() && thread.is_none()) {
         args.extend(["--".into(), p.into()]);
     }
-    args
+    Ok(args)
+}
+
+/// Codex loads the profile over its base config and persists TUI settings in it. Keep those settings, but
+/// restore Kadrell's effort and discard a model override saved by another tile using the same profile.
+fn effort_profile(home: &Path, effort: &str) -> io::Result<String> {
+    let mut hash = DefaultHasher::new();
+    effort.hash(&mut hash);
+    let name = format!("kadrell-effort-{:016x}", hash.finish());
+    let path = home.join(format!("{name}.config.toml"));
+    let mut profile = match fs::read_to_string(&path) {
+        Ok(existing) => existing.parse::<toml_edit::DocumentMut>().map_err(io::Error::other)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => toml_edit::DocumentMut::new(),
+        Err(e) => return Err(e),
+    };
+    let saved_model = profile.remove("model");
+    if saved_model.is_none() && profile.get("model_reasoning_effort").and_then(toml_edit::Item::as_str) == Some(effort) {
+        return Ok(name);
+    }
+    profile["model_reasoning_effort"] = toml_edit::value(effort);
+    fs::create_dir_all(home)?;
+    let tmp = home.join(format!("{name}-{}.tmp", uuid::Uuid::new_v4()));
+    fs::write(&tmp, profile.to_string()).and_then(|()| fs::rename(&tmp, &path)).inspect_err(|_| {
+        let _ = fs::remove_file(&tmp);
+    })?;
+    Ok(name)
 }
 
 fn mode_args(mode: &str) -> &'static [&'static str] {
@@ -136,8 +165,10 @@ mod tests {
     #[test]
     fn new_session_carries_flags_hooks_and_prompt() {
         let flags = CodexFlags { mode: "workspace-write".into(), model: "gpt-x".into(), effort: "high".into() };
-        let args = launch_args(None, &flags, Some("--hilf mir"));
-        assert_eq!(args[..9], ["--no-daemon", "--sandbox", "workspace-write", "--ask-for-approval", "on-request", "--model", "gpt-x", "-c", "model_reasoning_effort='high'"]);
+        let home = TempDir::new("codex-args");
+        let args = launch_args(None, &flags, Some("--hilf mir"), &home.0).unwrap();
+        assert_eq!(args[..8], ["--no-daemon", "--sandbox", "workspace-write", "--ask-for-approval", "on-request", "--model", "gpt-x", "--profile"]);
+        assert_eq!(fs::read_to_string(home.0.join(format!("{}.config.toml", args[8]))).unwrap(), "model_reasoning_effort = \"high\"\n");
         assert_eq!(args[args.len() - 2..], ["--", "--hilf mir"], "der Prompt wird nie als Option gelesen");
         for (event, _) in EVENTS {
             assert!(args.iter().any(|a| a.starts_with(&format!("hooks.{event}=")) && a.contains("hook codex")), "{event}");
@@ -146,9 +177,11 @@ mod tests {
 
     #[test]
     fn resume_comes_first_and_drops_the_prompt() {
-        let args = launch_args(Some("t-1"), &CodexFlags::default(), Some("Idee"));
+        let home = TempDir::new("codex-resume");
+        let args = launch_args(Some("t-1"), &CodexFlags::default(), Some("Idee"), &home.0).unwrap();
         assert_eq!(args[..3], ["resume", "t-1", "--no-daemon"]);
         assert!(!args.iter().any(|a| a == "Idee" || a == "--" || a == "--model" || a.contains("reasoning_effort")));
+        assert_eq!(fs::read_dir(&home.0).unwrap().count(), 0);
     }
 
     #[test]

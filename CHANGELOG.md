@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.8.1 (2026-12-31)
+
+- Fix: Beim Start von Codex-Kacheln entfällt die Warnung zur gewählten Reasoning-Stufe.
+
 ## 2.8.0 (2026-12-31)
 
 - Feature: Lokale Codex-Konten direkt im Einstellungen-Tab „Konten“ anzeigen und wechseln.

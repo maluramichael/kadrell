@@ -87,12 +87,13 @@ impl AppState {
         id
     }
 
-    fn codex_spec(&self, session: &Session, prompt: Option<&str>) -> LaunchSpec {
+    fn codex_spec(&self, session: &Session, prompt: Option<&str>) -> Result<LaunchSpec, String> {
         let home = self.home();
         let start = AgentStart { session, env: &self.env.base.environment, home: &home, socket: &self.env.socket, exe: &self.env.exe, base_url: None, prompt };
         match self.codex_binary() {
-            Some(binary) => codex_launch::launch(&start, &self.settings, &binary, &|p| std::path::Path::new(p).is_file()),
-            None => pi_launch::missing(&start, launch::shell_command(), &trd!("Codex ist nicht installiert (codex im PATH oder unter ~/.local/bin)")),
+            Some(binary) => codex_launch::launch(&start, &self.settings, &binary, &|p| std::path::Path::new(p).is_file())
+                .map_err(|e| format!("Codex: {e}")),
+            None => Ok(pi_launch::missing(&start, launch::shell_command(), &trd!("Codex ist nicht installiert (codex im PATH oder unter ~/.local/bin)"))),
         }
     }
 
@@ -147,7 +148,7 @@ impl AppState {
             return self.pi_start(&session, prompt);
         }
         if session.is_codex() {
-            return Start::Ready(Ok(self.codex_spec(&session, prompt)));
+            return Start::Ready(self.codex_spec(&session, prompt));
         }
         Start::Ready(launch::spec_for(&session, &self.settings, &self.env, prompt))
     }

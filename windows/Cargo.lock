@@ -544,7 +544,7 @@ dependencies = [
 
 [[package]]
 name = "kadrell"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "crossterm",
  "portable-pty",
