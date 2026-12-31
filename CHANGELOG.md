@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.7.0 (2026-12-31)
+
+- Feature: Die Statistik zeigt jetzt auch den Verlauf der Codex-Limits, je Konto ein eigenes Diagramm.
+
 ## 2.6.0 (2026-12-31)
 
 - Feature: Die Statusleiste zeigt Konto und Kontingente der fokussierten Codex-Session.

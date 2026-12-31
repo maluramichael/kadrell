@@ -66,13 +66,15 @@ fails, the last entry stays with its old `gemessen`. Kadrell does not read `~/.c
 
 ## `usage-history-shared.jsonl`: written by Kadrell
 
-The measured history of the Claude accounts on this device (no Codex), one JSON object per line. A temporary profile never writes it.
+The measured history of the Claude and Codex accounts on this device, one JSON object per line. A temporary profile never writes it.
 
 ```json
 {"konto":"9c1e44d0a7b2f813","name":"Ultra 9c1e","gemessen":1797540458,"weekly":16.0,"fable":0.0}
 ```
 
-The fields are those of `usage.json`, `weekly` and `fable` may be `null`.
+The fields are those of `usage.json`, `name`, `weekly` and `fable` may be `null`. A Codex line has no `provider`, its `konto`
+is the key of the Codex account and `fable` is always `null`. Its `name` is `null` in rows from before the first reading.
+In the local `usage-history.jsonl` a Codex account has the id `codex:<konto>`.
 
 - At start Kadrell replaces the file atomically with the whole `usage-history.jsonl` of its profile, which it only reads
   for this: one line per account and 5 minute step (`gemessen // 300`), the latest measurement wins, sorted by step.

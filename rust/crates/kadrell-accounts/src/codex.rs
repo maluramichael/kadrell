@@ -3,8 +3,12 @@
 
 use serde_json::Value;
 
-use crate::account::{CachedUsage, capitalized};
+use chrono::TimeZone;
+
+use crate::account::{CachedUsage, capitalized, usage_detail};
+use crate::history::UsageSample;
 use crate::share::{SharedAccount, shared_name, short_hash};
+use crate::stats_series::{LimitKind, LimitSource};
 use crate::text::Lang;
 
 /// Value of `provider` in the usage files.
@@ -67,6 +71,45 @@ fn window(limits: &Value, minutes: i64) -> (Option<i32>, Option<f64>) {
     let used = w.get("usedPercent").and_then(Value::as_f64);
     let resets = w.get("resetsAt").and_then(Value::as_f64);
     (used.map(|v| v.round() as i32), resets.filter(|t| *t > 0.))
+}
+
+/// Account id of a Codex account in the local history. The prefix keeps it apart from the slot ids of Claude accounts.
+pub fn codex_sample_id(konto: &str) -> String {
+    format!("{CODEX}:{konto}")
+}
+
+/// The shared key in a local history id, `None` for a Claude slot.
+pub(crate) fn codex_konto(sample_id: &str) -> Option<&str> {
+    let konto = sample_id.strip_prefix(CODEX)?.strip_prefix(':')?;
+    (konto.len() == 16 && konto.bytes().all(|b| b.is_ascii_hexdigit())).then_some(konto)
+}
+
+/// The measurement of a Codex account as a row of the local history.
+pub fn codex_sample(account: &SharedAccount) -> UsageSample {
+    UsageSample::from_cached(&codex_sample_id(&account.konto), &account.cached())
+}
+
+/// The chart of a Codex account in the stats, with the windows its plan has. `None` without any.
+pub fn codex_limit_source<Tz: TimeZone>(
+    account: &SharedAccount,
+    now: f64,
+    tz: &Tz,
+    lang: Lang,
+) -> Option<LimitSource> {
+    let current = codex_sample(account);
+    let kinds: Vec<LimitKind> = LimitKind::ALL
+        .into_iter()
+        .filter(|kind| kind.value(&current).is_some())
+        .collect();
+    let usage = account.cached();
+    (!kinds.is_empty()).then(|| LimitSource {
+        id: current.account.clone(),
+        title: account.menu_name(),
+        detail: usage_detail(Some(&usage), usage.session.is_some(), now, tz, lang),
+        kinds,
+        current: Some(current),
+        weekly_resets: usage.weekly_resets,
+    })
 }
 
 /// Prefixed, so a Claude account with the same e-mail has another key.

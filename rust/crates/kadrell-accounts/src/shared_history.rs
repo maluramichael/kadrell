@@ -6,8 +6,9 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Serialize;
 
 use crate::account::Account;
+use crate::codex::{codex_konto, codex_sample_id};
 use crate::history::UsageSample;
-use crate::share::{account_key, shared_name};
+use crate::share::{SharedAccount, account_key, shared_name};
 use crate::text::Lang;
 
 pub const HISTORY_FILE: &str = "usage-history-shared.jsonl";
@@ -17,13 +18,13 @@ const STEP: i64 = 300;
 #[derive(Serialize)]
 struct Line<'a> {
     konto: &'a str,
-    name: &'a str,
+    name: Option<&'a str>,
     gemessen: i64,
     weekly: Option<f64>,
     fable: Option<f64>,
 }
 
-/// Slot id to shared key and name. Slots without an e-mail have no key and are missing here.
+/// Id in the local history to shared key and name. Slots without an e-mail have no key and are missing here.
 pub struct HistoryKeys(HashMap<String, (String, String)>);
 
 /// Content of the whole file, and what became of the rows it was built from.
@@ -46,9 +47,28 @@ impl HistoryKeys {
         Self(slots.iter().filter_map(entry).collect())
     }
 
+    /// Adds the names of the Codex accounts read so far.
+    pub fn with_codex<'a>(mut self, accounts: impl IntoIterator<Item = &'a SharedAccount>) -> Self {
+        for a in accounts {
+            let name = a.name.clone().unwrap_or_else(|| a.konto.clone());
+            self.0
+                .insert(codex_sample_id(&a.konto), (a.konto.clone(), name));
+        }
+        self
+    }
+
+    /// Shared key and name. The local id of a Codex account holds its key, so its rows count even before the first
+    /// reading; only the name is missing then.
+    fn entry<'a>(&'a self, id: &'a str) -> Option<(&'a str, Option<&'a str>)> {
+        match self.0.get(id) {
+            Some((konto, name)) => Some((konto, Some(name))),
+            None => codex_konto(id).map(|konto| (konto, None)),
+        }
+    }
+
     /// One line with its line break, `None` for an unknown slot.
     pub fn line(&self, sample: &UsageSample) -> Option<String> {
-        let (konto, name) = self.0.get(&sample.account)?;
+        let (konto, name) = self.entry(&sample.account)?;
         let pct = |v: Option<i32>| v.map(|v| f64::from(v.clamp(0, 100)));
         let line = Line {
             konto,
@@ -65,7 +85,7 @@ impl HistoryKeys {
         let mut steps: BTreeMap<(i64, &str), &UsageSample> = BTreeMap::new();
         let mut left_out = 0;
         for sample in samples {
-            let Some((konto, _)) = self.0.get(&sample.account) else {
+            let Some((konto, _)) = self.entry(&sample.account) else {
                 left_out += 1;
                 continue;
             };
@@ -104,6 +124,27 @@ mod tests {
             weekly: Some(weekly),
             ..UsageSample::new(t, account)
         }
+    }
+
+    #[test]
+    fn codex_rows_keep_their_key_with_and_without_a_reading() {
+        let key = "86fd63010bd729e9";
+        let samples = [
+            row(600.0, &codex_sample_id(key), 6),
+            row(900.0, "codex:anna@example.com", 7),
+        ];
+        let file = HistoryKeys::new(&[], Lang::En).file(&samples);
+        assert_eq!((file.lines, file.left_out), (1, 1));
+        let expected =
+            json!({"konto": key, "name": null, "gemessen": 600, "weekly": 6.0, "fable": null});
+        assert_eq!(parsed(&file), [expected]);
+        let account = SharedAccount {
+            konto: key.into(),
+            name: Some("Plus 86fd".into()),
+            ..Default::default()
+        };
+        let keys = HistoryKeys::new(&[], Lang::En).with_codex([&account]);
+        assert_eq!(parsed(&keys.file(&samples))[0]["name"], "Plus 86fd");
     }
 
     fn parsed(file: &HistoryFile) -> Vec<Value> {

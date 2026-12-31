@@ -14,6 +14,7 @@ pub struct Fake {
     pub events: Vec<PromptEvent>,
     /// Stände anderer Geräte, wie aus `usage-alle.json`.
     pub shared: Vec<SharedAccount>,
+    pub codex: SharedAccount,
 }
 
 impl Fake {
@@ -25,7 +26,7 @@ impl Fake {
             session_resets: None,
             weekly_resets: Some(now + 3.2 * DAY),
         };
-        Fake { accounts: accounts(now, &usage), usage, samples: samples(now), events: events(now), shared: shared(now) }
+        Fake { accounts: accounts(now, &usage), usage, samples: samples(now), events: events(now), shared: shared(now), codex: codex(now) }
     }
 }
 
@@ -74,6 +75,20 @@ fn shared(now: f64) -> Vec<SharedAccount> {
     vec![claude, codex]
 }
 
+/// The Codex account of this device, with a weekly window only.
+fn codex(now: f64) -> SharedAccount {
+    SharedAccount {
+        konto: "4c1de07ab35f9826".into(),
+        provider: Some(kadrell_accounts::CODEX.into()),
+        name: Some("Prolite 4c1d".into()),
+        plan: Some("Prolite".into()),
+        weekly: sample(now, "a2", false).weekly.map(f64::from),
+        weekly_reset: Some((now + (7. - (now / DAY) % 7.) * DAY) as i64),
+        gemessen: (now - 60.) as i64,
+        ..SharedAccount::default()
+    }
+}
+
 /// Dreißig Tage Messungen alle 90 Minuten: das Wochenlimit steigt sägezahnartig und fällt mit dem Reset, das
 /// 5-Stunden-Limit (nur Ben) pulsiert, Fable folgt der Woche in kleinerem Maßstab. Eine Lücke von einem Tag zeigt
 /// die gestrichelte Brücke.
@@ -85,6 +100,8 @@ fn samples(now: f64) -> Vec<UsageSample> {
         if !gap {
             out.push(sample(t, "a1", false));
             out.push(sample(t + 20., "a2", true));
+            let codex = kadrell_accounts::codex_sample_id("4c1de07ab35f9826");
+            out.push(UsageSample { fable: None, ..sample(t + 40., &codex, false) });
         }
         t += 1.5 * HOUR;
     }

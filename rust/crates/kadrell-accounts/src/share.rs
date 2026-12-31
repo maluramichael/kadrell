@@ -62,7 +62,7 @@ impl SharedAccount {
     }
 
     /// Line in the account menu; an account of another provider is marked, so nobody takes it for a Claude account.
-    fn menu_name(&self) -> String {
+    pub(crate) fn menu_name(&self) -> String {
         let name = self.name.as_ref().unwrap_or(&self.konto);
         match self.foreign_provider() {
             Some(provider) => format!("{} · {name}", capitalized(provider)),

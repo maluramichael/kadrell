@@ -7,6 +7,7 @@
 //!
 //! Zeiten sind Sekunden seit 1970. Geheimnisse landen nie im Log: es steht nirgends ein Token in einem Text.
 
+use std::collections::{BTreeMap, HashMap};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
@@ -15,8 +16,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use chrono::Local;
 use kadrell_accounts::{
     ALL_FILE, Account, AccountEvent, AccountService, AccountSettings, AccountsState, CachedUsage, HISTORY_FILE, HistoryKeys, HttpClient, LimitSource,
-    LiveLogin, MenuItem, OWN_FILE, Outcome, PaceWarning, PaceWatch, SecretStore, Usage, UsageHistory, UsageSample,
-    UsageService, account_key, claude_json_email, claude_json_path, fetch_profile, live_token, merge_menu, own_file, parse_all,
+    LiveLogin, MenuItem, OWN_FILE, Outcome, PaceWarning, PaceWatch, SecretStore, SharedAccount, Usage, UsageHistory, UsageSample,
+    UsageService, account_key, claude_json_email, claude_json_path, codex_limit_source, codex_sample, fetch_profile, live_token, merge_menu, own_file, parse_all,
 };
 
 use super::codex;
@@ -171,6 +172,8 @@ pub struct Hub {
     share: Option<Share>,
     /// Nur wenn `usage.json` geschrieben wird, sonst braucht das Codex-Konto niemand.
     codex: Option<Mutex<codex::Profiles>>,
+    /// Shared key of a Codex account to the time of its last measurement in the history.
+    codex_recorded: Mutex<HashMap<String, i64>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -234,6 +237,7 @@ impl Hub {
             fake,
             share: None,
             codex: None,
+            codex_recorded: Mutex::default(),
         };
         hub.publish(now, cfg.lang);
         hub
@@ -293,7 +297,29 @@ impl Hub {
             codex::Switch::Unavailable => step.notices.push(Notice::CodexUnavailable),
             codex::Switch::Unchanged => {}
         }
+        self.record_codex(lang);
         changed
+    }
+
+    /// Every new measurement of a Codex account goes into the history. After a failed reading the last one is still
+    /// there with its old time and does not count again.
+    fn record_codex(&self, lang: kadrell_accounts::Lang) {
+        for account in self.codex_accounts().1.values() {
+            // The same login can sit in two homes, so an older time must not replace a newer one.
+            let new = lock(&self.codex_recorded).get(&account.konto).is_none_or(|t| account.gemessen > *t);
+            if new {
+                lock(&self.codex_recorded).insert(account.konto.clone(), account.gemessen);
+                self.record_sample(codex_sample(account), lang);
+            }
+        }
+    }
+
+    /// Home of the active Codex account and all accounts read so far, by home.
+    fn codex_accounts(&self) -> (String, BTreeMap<String, SharedAccount>) {
+        match &self.fake {
+            Some(fake) => (String::new(), BTreeMap::from([(String::new(), fake.codex.clone())])),
+            None => self.codex.as_ref().map(|c| lock(c).snapshot()).unwrap_or_default(),
+        }
     }
 
     /// Einmal beim Start: Stufen der Konten und E-Mail des angemeldeten Kontos nachladen, Verlauf für andere Geräte bauen.
@@ -406,12 +432,15 @@ impl Hub {
     }
 
     fn history_keys(&self, lang: kadrell_accounts::Lang) -> HistoryKeys {
-        HistoryKeys::new(lock(&self.service).accounts(), lang)
+        HistoryKeys::new(lock(&self.service).accounts(), lang).with_codex(self.codex_accounts().1.values())
     }
 
     /// Adds a measurement to the local history and to the one for other devices.
     fn record_history(&self, id: &str, cached: &CachedUsage, lang: kadrell_accounts::Lang) {
-        let sample = UsageSample::from_cached(id, cached);
+        self.record_sample(UsageSample::from_cached(id, cached), lang);
+    }
+
+    fn record_sample(&self, sample: UsageSample, lang: kadrell_accounts::Lang) {
         if let Some(share) = self.writable_share().filter(|_| !sample.is_empty())
             && let Some(line) = self.history_keys(lang).line(&sample)
         {
@@ -468,7 +497,7 @@ impl Hub {
             (None, None) => Vec::new(),
         };
         let own_login = lock(&self.view).current_email.as_deref().map(account_key);
-        let (codex_home, codex_accounts) = self.codex.as_ref().map(|c| lock(c).snapshot()).unwrap_or_default();
+        let (codex_home, codex_accounts) = self.codex_accounts();
         let codex = codex_accounts.get(&codex_home).cloned();
         let (menu, others, accounts, active_id, show_session, sources) = {
             let service = lock(&self.service);
@@ -483,7 +512,7 @@ impl Hub {
                 service.accounts().iter().map(|a| row(a, lang)).collect::<Vec<_>>(),
                 service.active_id().map(str::to_string),
                 service.active().is_none_or(Account::has_session_limit),
-                service.limit_sources(now, &tz, lang),
+                limit_sources(&service, &codex_accounts, now, lang),
             )
         };
         let (usage, measured_at) = {
@@ -494,6 +523,20 @@ impl Hub {
         let current_email = view.current_email.take();
         *view = View { usage, measured_at, codex, codex_home, codex_accounts, show_session, menu, others, accounts, active_id, current_email, sources };
     }
+}
+
+/// Charts of the stats: the Claude accounts, then every local Codex account once.
+fn limit_sources(service: &AccountService, codex: &BTreeMap<String, SharedAccount>, now: f64, lang: kadrell_accounts::Lang) -> Vec<LimitSource> {
+    let mut newest: BTreeMap<&str, &SharedAccount> = BTreeMap::new();
+    for account in codex.values() {
+        let entry = newest.entry(&account.konto).or_insert(account);
+        if account.gemessen > entry.gemessen {
+            *entry = account;
+        }
+    }
+    let mut sources = service.limit_sources(now, &Local, lang);
+    sources.extend(newest.into_values().filter_map(|a| codex_limit_source(a, now, &Local, lang)));
+    sources
 }
 
 fn row(a: &Account, lang: kadrell_accounts::Lang) -> AccountRow {
@@ -709,6 +752,57 @@ mod tests {
         hub.step(NOW, &cfg());
         assert!(hub.view().others.is_empty());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_codex_measurement_is_recorded_once_and_gets_its_own_chart() {
+        // Weekly window only, like a Prolite plan. The second reading fails, the third brings a new value.
+        let reader: codex::Reader = Arc::new(|now, _| {
+            let used = match (now - NOW) as i64 {
+                0 => 6.,
+                300 => return Err("offline"),
+                _ => 11.,
+            };
+            Ok(Some(SharedAccount {
+                konto: "86fd63010bd729e9".into(),
+                provider: Some("codex".into()),
+                name: Some("Prolite 86fd".into()),
+                weekly: Some(used),
+                weekly_reset: Some((NOW + 500_000.) as i64),
+                gemessen: now as i64,
+                ..Default::default()
+            }))
+        });
+        let (mut hub, dir) = sharing_hub("codex-history-test", FakeHttp::offline(), reader);
+        let local = dir.join("usage-history.jsonl");
+        let _ = std::fs::remove_file(&local);
+        hub.history = Mutex::new(UsageHistory::new(local.clone()));
+        for at in [NOW, NOW + 300., NOW + 600.] {
+            for _ in 0..20 {
+                hub.step(at, &cfg());
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        let rows: Vec<_> = hub.samples().iter().map(|s| (s.account.clone(), s.t, s.session, s.weekly, s.fable)).collect();
+        let id = "codex:86fd63010bd729e9".to_string();
+        assert_eq!(rows, [(id.clone(), NOW, None, Some(6), None), (id.clone(), NOW + 600., None, Some(11), None)]);
+        let shared = std::fs::read_to_string(dir.join(HISTORY_FILE)).unwrap();
+        let line = |t: f64, used: &str| format!("{{\"konto\":\"86fd63010bd729e9\",\"name\":\"Prolite 86fd\",\"gemessen\":{t},\"weekly\":{used},\"fable\":null}}\n");
+        assert_eq!(shared, line(NOW, "6.0") + &line(NOW + 600., "11.0"));
+        let source = hub.view().sources.pop().unwrap();
+        assert_eq!((source.id, source.title.as_str()), (id, "Codex · Prolite 86fd"));
+        assert_eq!(source.kinds, [kadrell_accounts::LimitKind::Weekly]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_codex_login_in_two_homes_is_one_chart() {
+        let at = |gemessen| SharedAccount { konto: "86fd63010bd729e9".into(), weekly: Some(5.), gemessen, ..Default::default() };
+        let homes = BTreeMap::from([(String::new(), at(200)), ("/work".to_string(), at(100))]);
+        let hub = hub(FakeHttp::offline(), MemorySecretStore::new(), AccountsState::default());
+        let sources = limit_sources(&lock(&hub.service), &homes, NOW, cfg().lang);
+        assert_eq!(sources.len(), 2, "the Claude account and one Codex account");
+        assert_eq!(sources[1].current.as_ref().map(|s| s.t), Some(200.));
     }
 
     /// The real `codex` of this machine: `cargo test -p kadrell-app real_codex -- --ignored --nocapture`.

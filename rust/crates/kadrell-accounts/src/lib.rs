@@ -41,7 +41,9 @@ pub use balance::{
     HYSTERESIS, SwitchPolicy, best_pace_target, best_target, cached_used, is_due, pace_headroom,
     session_used, switch_target,
 };
-pub use codex::{CODEX, CodexLogin, codex_key};
+pub use codex::{
+    CODEX, CodexLogin, codex_key, codex_limit_source, codex_sample, codex_sample_id,
+};
 pub use history::{UsageHistory, UsageSample};
 pub use http::{HttpClient, HttpError, HttpRequest, HttpResponse, Method, UreqClient};
 pub use live_file::{live_credentials_path, read_live_file, write_live_file};
