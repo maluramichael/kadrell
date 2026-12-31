@@ -12,6 +12,8 @@ pub mod idle;
 pub mod install;
 pub mod open;
 pub mod procs;
+#[cfg(target_os = "macos")]
+mod replaced_app;
 pub mod update;
 pub mod whats_new;
 
@@ -69,6 +71,9 @@ pub struct Misc {
     installing: bool,
     /// Windows: this version is on disk, a restart runs it.
     installed: Option<String>,
+    #[cfg(target_os = "macos")]
+    executable: Option<replaced_app::Executable>,
+    pub(crate) restart_for_network: bool,
     /// Claude-Sessions, die interaktiv in anderen Terminals laufen (Hinweis im Leerzustand).
     pub other_interactive: usize,
     idle: IdleTracker,
@@ -76,7 +81,19 @@ pub struct Misc {
 
 impl Misc {
     pub fn new() -> Misc {
-        Misc { help: None, confirm: None, queue: VecDeque::new(), action: None, update: None, installing: false, installed: None, other_interactive: 0, idle: IdleTracker::default() }
+        Misc {
+            help: None, confirm: None, queue: VecDeque::new(), action: None, update: None, installing: false, installed: None,
+            #[cfg(target_os = "macos")]
+            executable: replaced_app::Executable::current(),
+            restart_for_network: false, other_interactive: 0, idle: IdleTracker::default(),
+        }
+    }
+
+    pub(crate) fn check_executable(&mut self) {
+        #[cfg(target_os = "macos")]
+        {
+            self.restart_for_network = self.executable.as_ref().is_some_and(replaced_app::Executable::replaced);
+        }
     }
 
     /// Hält ein Dialog der restlichen Funktionen die Tastatur?

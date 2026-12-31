@@ -324,26 +324,37 @@ fn too_large_panel_counts_as_crash() {
     );
 }
 
-/// Abschalten während des Starts, sofort wieder an. Das späte ready des alten Prozesses darf den neuen Start nicht
-/// verhindern: am Ende läuft genau ein neuer Prozess, und das Panel kommt von ihm.
+/// A former helper may send Ready after re-enabling. Only the new helper may become active and publish the panel.
 #[test]
 fn disable_during_start_then_enable() {
-    let fx = Fx::with(
+    let root = TempDir::new("mgr");
+    let catalog = root.path().join("catalog");
+    std::fs::create_dir_all(&catalog).unwrap();
+    let gate = root.path().join("let-old-helper-finish");
+    let lua_gate = serde_json::to_string(&gate).unwrap();
+    make_extension(
+        &catalog,
         "a",
-        r#"local n = (kadrell.storage.get("n") or 0) + 1
+        &format!(r#"local n = (kadrell.storage.get("n") or 0) + 1
         kadrell.storage.set("n", n)
-        local t = os.clock()
-        while os.clock() - t < 1.5 do end
-        kadrell.on("app.ready", function() kadrell.panel.set({ title = "run " .. n, children = {} }) end)"#,
+        if n == 1 then
+            kadrell.log("first launch is still starting")
+            local gate
+            repeat gate = io.open({lua_gate}, "r") until gate
+            gate:close()
+        end
+        kadrell.on("app.ready", function() kadrell.panel.set({{ title = "run " .. n, children = {{}} }}) end)"#),
         None,
     );
+    let fx = Fx::build(root, catalog, |_| ControlResponse::ok("fake"));
+    fx.manager.start();
     fx.manager.emit("app.ready", app_ready());
     fx.manager.set_enabled("a", true);
-    assert!(wait_until(5.0, || fx.helpers() == 1));
+    assert!(wait_until(5.0, || fx.log_contains("a", "first launch is still starting")));
     assert_eq!(fx.manager.state("a"), ExtensionState::Starting);
     fx.manager.set_enabled("a", false);
-    std::thread::sleep(Duration::from_millis(2000));
     fx.manager.set_enabled("a", true);
+    std::fs::write(&gate, []).unwrap();
     let ok = wait_until(8.0, || {
         fx.panel_title().as_deref() == Some("run 2") && fx.helpers() == 1
     });

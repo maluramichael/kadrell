@@ -23,6 +23,15 @@ control channel work as usual. Every test or script that starts the app sets it
 (`open -g -n --env KADRELL_BACKGROUND=1 target/bundle/Kadrell.app --args --profile tmp`); leave it out only to look at the
 window, for example for a screenshot.
 
+## After replacing a running app on macOS
+
+macOS can deny local network access to programs in Kadrell sessions after its app bundle is replaced on disk. When
+Kadrell shows a restart hint, quit and reopen it when your sessions are ready. To check for the bundle identity error:
+
+```bash
+log show --last 5m --info --predicate 'subsystem == "com.apple.networkextension"'
+```
+
 ## Build on Windows
 
 ```powershell
@@ -81,3 +90,17 @@ start takes its settings from `UserDefaults` into `settings.json` (`kadrell-core
 stay untouched.
 
 `PLAN.md` is the log of the port from Swift.
+
+## Local Codex accounts
+
+Kadrell discovers extra Codex homes in the `accounts` folder of your usual `CODEX_HOME` (by default
+`~/.codex/accounts`). Set up each home with Codex itself. For example, on macOS, with the default home:
+
+```bash
+mkdir -p "$HOME/.codex/accounts/work"
+CODEX_HOME="$HOME/.codex/accounts/work" codex login
+```
+
+Reopen Kadrell after adding a home. Select a confirmed account in the Codex section of the account menu. Kadrell uses
+that home for new Codex sessions, and existing sessions keep the home used to create them. The usage bar shows the
+account and limits of the focused Codex session.

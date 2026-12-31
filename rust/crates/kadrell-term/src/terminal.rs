@@ -443,6 +443,21 @@ impl TerminalPane {
             }
             Paste::Nothing => return,
         };
+        self.paste_text(&text);
+    }
+
+    /// Insert shell-quoted file paths from a drop without touching the clipboard.
+    pub fn paste_paths(&mut self, paths: &gpui::ExternalPaths) {
+        let paths = paths.paths().iter().filter_map(|path| {
+            let path = path.to_string_lossy();
+            (!path.chars().any(char::is_control)).then(|| quote_path(&path, cfg!(windows)))
+        }).collect::<Vec<_>>().join(" ");
+        if !paths.is_empty() {
+            self.paste_text(&paths);
+        }
+    }
+
+    fn paste_text(&mut self, text: &str) {
         let bracketed = self.term.lock().mode().contains(TermMode::BRACKETED_PASTE);
         let text = text.replace("\r\n", "\r").replace('\n', "\r");
         if bracketed {

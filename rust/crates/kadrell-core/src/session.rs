@@ -77,6 +77,9 @@ pub struct Session {
     pub claude_effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claude_model: Option<String>,
+    /// Alternate Codex home chosen when this session was created.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_home: Option<String>,
     /// Von Hand vergebener Name (F2), geht immer vor `name`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,

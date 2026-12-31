@@ -15,7 +15,7 @@ use kadrell_i18n::trd;
 
 use super::backend::HubGlobal;
 use super::codex;
-use super::hub::{Config, Hub, Notice, Share, Step, state_from};
+use super::hub::{Config, Hub, Notice, POLL_INTERVAL, Share, Step, state_from};
 use super::lang;
 use super::logic::{StatusCounts, UsageShown};
 use crate::Shell;
@@ -29,6 +29,7 @@ use crate::ui::usage_bar::BarCtl;
 #[derive(Clone, Debug, PartialEq)]
 pub enum AccountCmd {
     Switch(String),
+    SwitchCodex(String),
     ToggleAutoswitch,
     Add,
     Manage,
@@ -63,7 +64,9 @@ impl UsageUi {
         } else {
             let accounts = state_from(state.settings.accounts_index().as_deref(), state.settings.active_account_id());
             let share = Share::new(&state.env.home, &state.env.config_dir(), state.profile.temporary);
-            let codex = codex::reader(state.env.base.environment.clone(), state.env.home.clone());
+            let codex = codex::Profiles::discover(
+                state.env.base.environment.clone(), state.env.home.clone(), state.settings.opt_string(codex::HOME_KEY), POLL_INTERVAL,
+            );
             Hub::system(accounts, state.profile.dir.join("usage-history.jsonl"), share, codex, &config(state), now)
         };
         UsageUi { hub: Arc::new(hub), history: Arc::new(Mutex::new(SessionHistory::default())), stats: None, notice: None, notice_kind: None, pending: VecDeque::new(), pressed: None, count_up: Default::default() }
@@ -114,6 +117,9 @@ impl Shell {
         if let Some(p) = step.persist {
             self.state.save_accounts(&p);
         }
+        if let Some(home) = step.codex_home {
+            self.state.save_codex_home(&home);
+        }
         if step.auto_switched {
             self.play_sound(kadrell_tray::Sound::Toggle);
         }
@@ -128,8 +134,16 @@ impl Shell {
     pub(crate) fn bar_ctl(&self, window: &Window, cx: &mut Context<Self>) -> BarCtl {
         let counts = self.status_counts();
         let s = &self.state.settings;
+        let session = self.state.cur_focus().and_then(|key| self.state.session(&key));
+        let codex_focused = session.is_some_and(|s| s.is_codex() && !s.is_remote());
+        let mut view = self.usage.hub.view();
+        if let Some(session) = session.filter(|_| codex_focused) {
+            view.codex = view.codex_accounts.get(session.codex_home.as_deref().unwrap_or_default()).cloned();
+        }
         BarCtl {
-            view: self.usage.hub.view(),
+            view,
+            codex_focused,
+            restart_for_network: self.misc.restart_for_network,
             now: now_secs(),
             shown: UsageShown { session: s.bar_show_session(), weekly: s.bar_show_weekly(), fable: s.bar_show_fable() },
             counts,
@@ -212,6 +226,17 @@ impl Shell {
                 Item::Entry(format!("{}{label}", mark(m.active)), Cmd::Account(AccountCmd::Switch(m.id.clone())))
             })
             .collect();
+        if !view.codex_accounts.is_empty() {
+            if !items.is_empty() {
+                items.push(Item::Separator);
+            }
+            items.push(Item::Off(format!("    {}", trd!("Codex"))));
+            items.extend(view.codex_accounts.iter().map(|(home, account)| {
+                let name = account.name.as_deref().unwrap_or("Codex");
+                let profile = std::path::Path::new(home).file_name().and_then(|name| name.to_str()).unwrap_or("Codex");
+                Item::Entry(format!("{}{profile} · {name}", mark(*home == view.codex_home)), Cmd::Account(AccountCmd::SwitchCodex(home.clone())))
+            }));
+        }
         if !view.others.is_empty() {
             if !items.is_empty() {
                 items.push(Item::Separator);
@@ -230,6 +255,7 @@ impl Shell {
     pub(crate) fn run_account_cmd(&mut self, cmd: AccountCmd, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
             AccountCmd::Switch(id) => self.usage.hub.request(super::hub::Cmd::Switch(id)),
+            AccountCmd::SwitchCodex(home) => self.usage.hub.request(super::hub::Cmd::SwitchCodex(home)),
             AccountCmd::ToggleAutoswitch => {
                 let on = !self.state.settings.autoswitch_enabled();
                 self.state.set_autoswitch(on);
@@ -255,6 +281,7 @@ impl Shell {
                 (NoticeKind::Pace, trd!("7-Tage-Limit läuft zu schnell voll"), trd!("Bei diesem Tempo ist das 7-Tage-Limit am %@ voll. Reset ist aber erst am %@, bis dahin wärst du gesperrt.", when.as_str(), until.as_str()))
             }
             Notice::NoAccount => (NoticeKind::NoAccount, trd!("Kein angemeldeter Claude-Account gefunden"), trd!("Melde dich zuerst in einer Session mit „claude“ an, dann versuch es erneut.")),
+            Notice::CodexUnavailable => (NoticeKind::NoAccount, trd!("Codex-Konto konnte nicht bestätigt werden"), trd!("Prüfe die Anmeldung für dieses Codex-Konto und versuch es erneut.")),
         };
         let dialog = cx.new(|cx| NoticeDialog::new(title, text, kind != NoticeKind::NoAccount, window, cx));
         cx.subscribe_in(&dialog, window, move |this, _, ev: &NoticeEvent, window, cx| {

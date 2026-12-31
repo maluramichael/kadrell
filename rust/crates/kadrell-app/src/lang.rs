@@ -188,7 +188,8 @@ impl Shell {
         }
         self.language_generation = generation;
         self.menubar.update(cx, |bar, cx| bar.reload(cx));
-        crate::menus::set_native_menus(cx);
+        self.menu.built = None;
+        self.sync_menus(cx);
         self.rebuild();
     }
 }

@@ -153,3 +153,11 @@ x-update-fehlgeschlagen-7155 = Update fehlgeschlagen
 x-tipp-naechste-wartende-2944 = { $arg1 } springt zur nächsten wartenden Session.
 
 x-tipp-gelb-wartet-2944 = Gelb heißt: Claude wartet auf dich.
+
+x-codex-usage-5h = Codex-Nutzung der letzten 5 Stunden
+x-codex-usage-7d = Codex-Nutzung der letzten 7 Tage
+
+x-restart-replaced-app-tip = Kadrell wurde ersetzt. Ein Neustart stellt den Zugriff auf das lokale Netzwerk wieder her.
+
+x-codex-account-unavailable = Codex-Konto konnte nicht bestätigt werden
+x-codex-account-retry = Prüfe die Anmeldung für dieses Codex-Konto und versuch es erneut.

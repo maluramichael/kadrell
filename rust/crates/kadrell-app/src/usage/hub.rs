@@ -23,7 +23,7 @@ use super::codex;
 use super::fake::Fake;
 
 /// Abstand der Nutzungsabfrage in Sekunden (Swift: 300).
-const POLL_INTERVAL: f64 = 300.;
+pub(super) const POLL_INTERVAL: f64 = 300.;
 /// Inaktive Konten werden höchstens so oft (Sekunden) neu geprüft, fällig wird ein Konto nach `INACTIVE_MAX_AGE`.
 const INACTIVE_EVERY: f64 = 60.;
 const INACTIVE_MAX_AGE: f64 = 1200.;
@@ -32,6 +32,7 @@ const INACTIVE_MAX_AGE: f64 = 1200.;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {
     Switch(String),
+    SwitchCodex(String),
     Remove(String),
     /// Das gerade angemeldete Konto aufnehmen.
     AddCurrent,
@@ -48,6 +49,7 @@ pub enum Notice {
     Pace(PaceWarning),
     /// „Hinzufügen“ fand kein angemeldetes Konto.
     NoAccount,
+    CodexUnavailable,
 }
 
 /// Einstellungen, die jeden Schritt neu gelesen werden (ein Wechsel wirkt ohne Neustart).
@@ -73,6 +75,9 @@ pub struct AccountRow {
 pub struct View {
     pub usage: Usage,
     pub measured_at: Option<f64>,
+    pub codex: Option<kadrell_accounts::SharedAccount>,
+    pub codex_home: String,
+    pub codex_accounts: std::collections::BTreeMap<String, kadrell_accounts::SharedAccount>,
     /// Hat der aktive Account ein 5-Stunden-Limit? Ohne (Ultra) entfällt der 5h-Wert.
     pub show_session: bool,
     pub menu: Vec<MenuItem>,
@@ -87,7 +92,7 @@ pub struct View {
 impl View {
     /// Gibt es etwas für das Konto-Menü? Sonst hat die Leiste keine Konto-Taste.
     pub fn has_accounts(&self) -> bool {
-        !self.menu.is_empty() || !self.others.is_empty()
+        !self.menu.is_empty() || !self.others.is_empty() || !self.codex_accounts.is_empty()
     }
 
     /// Titel des aktiven Kontos für die Konto-Taste, leer solange es keine Konten gibt.
@@ -110,6 +115,7 @@ pub struct Step {
     pub persist: Option<Persist>,
     /// Der Kontowechsel bei Limit hat gewechselt (Klang `.toggle`, auch ohne Meldung).
     pub auto_switched: bool,
+    pub codex_home: Option<String>,
 }
 
 /// Austausch der Nutzung mit anderen Geräten (`docs/usage-files.md`).
@@ -164,7 +170,7 @@ pub struct Hub {
     fake: Option<Fake>,
     share: Option<Share>,
     /// Nur wenn `usage.json` geschrieben wird, sonst braucht das Codex-Konto niemand.
-    codex: Option<Mutex<codex::Poll>>,
+    codex: Option<Mutex<codex::Profiles>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -173,7 +179,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl Hub {
     /// Mit dem Speicher des Systems und echtem Netz. `state` kommt aus den Einstellungen des Profils.
-    pub fn system(state: AccountsState, history_path: PathBuf, share: Share, codex: codex::Reader, cfg: &Config, now: f64) -> Hub {
+    pub fn system(state: AccountsState, history_path: PathBuf, share: Share, codex: codex::Profiles, cfg: &Config, now: f64) -> Hub {
         let http: Arc<dyn HttpClient> = Arc::new(kadrell_accounts::UreqClient);
         let secrets: Arc<dyn SecretStore> = Arc::from(kadrell_accounts::default_secret_store());
         let mut hub = Hub::with(state, history_path, cfg, now, http, secrets, None);
@@ -182,8 +188,8 @@ impl Hub {
         hub
     }
 
-    fn share_with(&mut self, share: Share, codex: codex::Reader) {
-        self.codex = share.write.then(|| Mutex::new(codex::Poll::new(codex, POLL_INTERVAL)));
+    fn share_with(&mut self, share: Share, codex: codex::Profiles) {
+        self.codex = Some(Mutex::new(codex));
         self.share = Some(share);
     }
 
@@ -267,15 +273,27 @@ impl Hub {
         lock(&self.service).set_settings(cfg.account.clone());
         self.first_time(now, cfg.lang);
         self.run_commands(now, cfg, &mut step);
+        let changed_by_command = self.collect_events(now, cfg, &mut step);
         self.poll_usage(now, cfg, &mut step);
         self.poll_inactive(now);
-        let accounts = self.collect_events(now, cfg, &mut step);
-        let codex = self.codex.as_ref().is_some_and(|c| lock(c).tick(now, cfg.lang));
+        let accounts = self.collect_events(now, cfg, &mut step) || changed_by_command;
+        let codex = self.poll_codex(now, cfg.lang, &mut step);
         if accounts || codex {
             self.write_share(cfg.lang);
         }
         self.publish(now, cfg.lang);
         step
+    }
+
+    fn poll_codex(&self, now: f64, lang: kadrell_accounts::Lang, step: &mut Step) -> bool {
+        let Some(codex) = &self.codex else { return false };
+        let (changed, switched) = lock(codex).tick(now, lang);
+        match switched {
+            codex::Switch::Confirmed(home) => step.codex_home = Some(home),
+            codex::Switch::Unavailable => step.notices.push(Notice::CodexUnavailable),
+            codex::Switch::Unchanged => {}
+        }
+        changed
     }
 
     /// Einmal beim Start: Stufen der Konten und E-Mail des angemeldeten Kontos nachladen, Verlauf für andere Geräte bauen.
@@ -305,6 +323,11 @@ impl Hub {
             match cmd {
                 Cmd::Switch(id) => {
                     lock(&self.service).switch_to(&id, now);
+                }
+                Cmd::SwitchCodex(home) => {
+                    if !self.codex.as_ref().is_some_and(|codex| lock(codex).select(&home)) {
+                        step.notices.push(Notice::CodexUnavailable);
+                    }
                 }
                 Cmd::Remove(id) => lock(&self.service).remove(&id),
                 Cmd::AddCurrent => {
@@ -445,11 +468,13 @@ impl Hub {
             (None, None) => Vec::new(),
         };
         let own_login = lock(&self.view).current_email.as_deref().map(account_key);
+        let (codex_home, codex_accounts) = self.codex.as_ref().map(|c| lock(c).snapshot()).unwrap_or_default();
+        let codex = codex_accounts.get(&codex_home).cloned();
         let (menu, others, accounts, active_id, show_session, sources) = {
             let service = lock(&self.service);
             let tz = Local;
             let mut menu = service.menu_items(now, &tz, lang);
-            let own_codex = self.codex.as_ref().and_then(|c| lock(c).account().map(|a| a.konto.clone()));
+            let own_codex = codex_accounts.values().map(|a| a.konto.clone());
             let skip: Vec<String> = own_login.filter(|_| service.active().is_none()).into_iter().chain(own_codex).collect();
             let others = merge_menu(&mut menu, service.accounts(), &shared, &skip, now, &tz, lang);
             (
@@ -467,7 +492,7 @@ impl Hub {
         };
         let mut view = lock(&self.view);
         let current_email = view.current_email.take();
-        *view = View { usage, measured_at, show_session, menu, others, accounts, active_id, current_email, sources };
+        *view = View { usage, measured_at, codex, codex_home, codex_accounts, show_session, menu, others, accounts, active_id, current_email, sources };
     }
 }
 
@@ -584,6 +609,40 @@ mod tests {
     }
 
     #[test]
+    fn manual_switch_polls_the_new_account_once_and_restarts_the_poll_interval() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let captured = calls.clone();
+        let http = FakeHttp::new(move |req| {
+            if !req.url.ends_with("/usage") {
+                return Err(kadrell_accounts::HttpError("offline".into()));
+            }
+            let token = req.header("Authorization").unwrap().to_string();
+            let used = if token == "Bearer tok-b" { 42 } else { 12 };
+            lock(&captured).push(token);
+            Ok(kadrell_accounts::HttpResponse {
+                status: 200, headers: vec![], body: format!(r#"{{"seven_day":{{"utilization":{used}}}}}"#).into_bytes(),
+            })
+        });
+        let secrets = MemorySecretStore::new()
+            .with(LIVE_SERVICE, "u", &live("tok-a"))
+            .with(STORE_SERVICE, "b", r#"{"accessToken":"tok-b","refreshToken":"r","expiresAt":9999999999999}"#);
+        let state = AccountsState { accounts: vec![account("a", "a@example.com"), account("b", "b@example.com")], active_id: Some("a".into()) };
+        let hub = hub(http, secrets, state);
+        lock(&hub.timing).last_inactive = NOW + 400.;
+        hub.step(NOW, &cfg());
+        hub.request(Cmd::Switch("b".into()));
+        hub.step(NOW + 100., &cfg());
+        assert_eq!(hub.view().active_id.as_deref(), Some("b"));
+        assert_eq!(hub.view().usage.weekly, Some(42));
+        assert_eq!(hub.view().measured_at, Some(NOW + 100.));
+        hub.step(NOW + 300., &cfg());
+        assert_eq!(*lock(&calls), ["Bearer tok-a", "Bearer tok-b"]);
+        hub.step(NOW + 400., &cfg());
+        assert_eq!(*lock(&calls), ["Bearer tok-a", "Bearer tok-b", "Bearer tok-b"]);
+        assert_eq!(hub.view().measured_at, Some(NOW + 400.));
+    }
+
+    #[test]
     fn a_measurement_writes_usage_json_and_other_devices_reach_the_view() {
         let dir = std::env::temp_dir().join(format!("kadrell-share-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -594,7 +653,7 @@ mod tests {
             let secrets = MemorySecretStore::new().with(LIVE_SERVICE, "u", &live("tok-1"));
             let state = AccountsState { accounts: vec![account("a1", "anna@example.com")], active_id: Some("a1".into()) };
             let mut hub = hub(FakeHttp::json(200, body), secrets, state);
-            hub.share_with(Share { dir: dir.clone(), claude_json: claude_json.clone(), write }, Arc::new(|_, _| Ok(None)));
+            hub.share_with(Share { dir: dir.clone(), claude_json: claude_json.clone(), write }, codex::Profiles::new(Arc::new(|_, _| Ok(None)), POLL_INTERVAL));
             hub.step(NOW, &cfg());
             hub
         };
@@ -627,7 +686,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let secrets = MemorySecretStore::new().with(LIVE_SERVICE, "u", &live("tok-1"));
         let mut hub = hub(http, secrets, AccountsState::default());
-        hub.share_with(Share { claude_json: dir.join(".claude.json"), dir: dir.clone(), write: true }, codex);
+        hub.share_with(Share { claude_json: dir.join(".claude.json"), dir: dir.clone(), write: true }, super::codex::Profiles::new(codex, POLL_INTERVAL));
         (hub, dir)
     }
 

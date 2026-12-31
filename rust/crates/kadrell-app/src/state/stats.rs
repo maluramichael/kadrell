@@ -13,7 +13,7 @@ use crate::usage::hub::Persist;
 
 /// Schlüssel, die die App selbst schreibt und der Dialog nie ändert.
 fn is_live_key(key: &str) -> bool {
-    key.starts_with("stats.") || key == "accounts.index" || key == "accounts.active"
+    key.starts_with("stats.") || matches!(key, "accounts.index" | "accounts.active" | crate::usage::codex::HOME_KEY)
 }
 
 /// Übernimmt Zähler und Konten aus dem Live-Stand in die Kopie des Dialogs, damit dessen Diff sie nicht anfasst.
@@ -73,6 +73,17 @@ impl AppState {
     pub fn set_autoswitch(&mut self, on: bool) {
         self.settings.set_autoswitch_enabled(on);
         patch_settings(&self.profile.settings_path(), vec![("autoswitch.enabled".into(), Some(Value::Bool(on)))]);
+    }
+
+    pub fn save_codex_home(&mut self, home: &str) {
+        let key = crate::usage::codex::HOME_KEY;
+        let value = (!home.is_empty()).then(|| Value::String(home.to_string()));
+        if let Some(value) = value.as_ref() {
+            self.settings.set(key, value.clone());
+        } else {
+            self.settings.remove(key);
+        }
+        patch_settings(&self.profile.settings_path(), vec![(key.into(), value)]);
     }
 
     /// Schaltet eine Meldung („Nicht mehr anzeigen“) dauerhaft ab.

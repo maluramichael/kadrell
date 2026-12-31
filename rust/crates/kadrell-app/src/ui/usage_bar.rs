@@ -36,6 +36,8 @@ const ADVANCE: f32 = 0.6;
 #[derive(Clone)]
 pub struct BarCtl {
     pub view: View,
+    pub codex_focused: bool,
+    pub restart_for_network: bool,
     pub now: f64,
     pub shown: UsageShown,
     pub counts: StatusCounts,
@@ -112,6 +114,9 @@ struct UsageRow {
 
 /// Nutzungswerte von rechts: Fable-Woche, 7 Tage, 5 Stunden, soweit die Einstellungen sie zeigen.
 fn usage_rows(b: &BarCtl) -> Vec<UsageRow> {
+    if b.codex_focused {
+        return codex_rows(b);
+    }
     let u = &b.view.usage;
     let f = b.fade.as_ref().map(|f| f.from.clone()).unwrap_or_default();
     let rows = [
@@ -122,8 +127,31 @@ fn usage_rows(b: &BarCtl) -> Vec<UsageRow> {
     rows.into_iter().filter(|r| b.shown.allows(r.key, b.view.show_session)).collect()
 }
 
+fn codex_rows(b: &BarCtl) -> Vec<UsageRow> {
+    let quota = b.view.codex.as_ref().map(kadrell_accounts::SharedAccount::cached).unwrap_or_default();
+    [
+        UsageRow { key: UsageKey::Weekly, pct: quota.weekly, from: None, plan: None, reset: quota.weekly_resets, label: trd!("Codex-Nutzung der letzten 7 Tage") },
+        UsageRow { key: UsageKey::Session, pct: quota.session, from: None, plan: None, reset: quota.session_resets, label: trd!("Codex-Nutzung der letzten 5 Stunden") },
+    ].into_iter().filter(|r| r.pct.is_some() && b.shown.allows(r.key, true)).collect()
+}
+
+fn usage_measured_at(b: &BarCtl) -> Option<f64> {
+    if b.codex_focused {
+        b.view.codex.as_ref().map(|a| a.gemessen as f64)
+    } else {
+        b.view.measured_at
+    }
+}
+
+fn missing_codex_usage(b: &BarCtl) -> bool {
+    b.codex_focused && b.view.codex.as_ref().is_none_or(|a| a.weekly.is_none() && a.session.is_none())
+}
+
 /// Angezeigter Wert: beim Hochzählen der Zwischenstand, sonst der Stand selbst (`pctString`).
 fn shown_pct(row: &UsageRow, b: &BarCtl) -> Option<i32> {
+    if b.codex_focused {
+        return row.pct;
+    }
     row.pct.map(|target| count_up::shown(target, row.from, b.fade.as_ref().map(|f| f.progress)))
 }
 
@@ -143,7 +171,7 @@ fn usage_tip(row: &UsageRow, b: &BarCtl) -> String {
 }
 
 fn stale_tip(b: &BarCtl) -> String {
-    match logic::stale_minutes(b.view.measured_at, b.now) {
+    match logic::stale_minutes(usage_measured_at(b), b.now) {
         Some(m) => format!(" · {}", trd!("Stand von vor %lld min", m)),
         None => String::new(),
     }
@@ -246,6 +274,10 @@ fn tip_part(b: &BarCtl, tip: &str, plan: &BarPlan, t: &Theme) -> Part {
 fn notice_parts(b: &BarCtl, plan: &BarPlan, t: &Theme) -> Vec<Part> {
     let mut parts = Vec::new();
     parts.extend(b.tip.as_ref().map(|tip| tip_part(b, tip, plan, t)));
+    if b.restart_for_network && plan.version {
+        let text = vec![vec![(trd!("Kadrell neu starten"), t.waiting)]];
+        parts.push(module("network-restart", text, Some(network_restart_tip()), None, t, b.scale));
+    }
     if let Some(warning) = b.version_warning.as_ref().filter(|_| plan.version) {
         let text = vec![vec![(trd!("claude alt · claude update"), t.waiting)]];
         let region = Region::new(trd!("Ältere claude-Version"), Some(warning.clone()));
@@ -254,8 +286,12 @@ fn notice_parts(b: &BarCtl, plan: &BarPlan, t: &Theme) -> Vec<Part> {
     parts
 }
 
+fn network_restart_tip() -> String {
+    trd!("Kadrell wurde ersetzt. Ein Neustart stellt den Zugriff auf das lokale Netzwerk wieder her.")
+}
+
 fn usage_parts(b: &BarCtl, plan: &BarPlan, t: &Theme) -> Vec<Part> {
-    let stale = logic::stale_minutes(b.view.measured_at, b.now).is_some();
+    let stale = logic::stale_minutes(usage_measured_at(b), b.now).is_some();
     let ids = ["usage-fable", "usage-7d", "usage-5h"];
     usage_rows(b)
         .into_iter()
@@ -312,21 +348,27 @@ fn detach_region(b: &BarCtl) -> Region {
 
 /// Titel des aktiven Kontos, ohne Konto die Aufforderung.
 fn account_title(b: &BarCtl) -> String {
+    if b.codex_focused {
+        return b.view.codex.as_ref().and_then(|a| a.name.as_ref()).map_or_else(|| trd!("Codex"), |name| format!("Codex · {name}"));
+    }
     b.view.active_title().unwrap_or_else(|| trd!("Konto wählen"))
 }
 
 fn account_region(b: &BarCtl) -> Region {
-    Region::new(trd!("Aktives Konto"), Some(account_title(b)))
+    let title = account_title(b);
+    let status = if missing_codex_usage(b) { trd!("%@: Nutzung nicht abrufbar", title.as_str()) } else { title };
+    Region::new(trd!("Aktives Konto"), Some(status))
 }
 
 /// Konto-Taste: aktiver Account, bei Platzmangel nur die ersten zehn Zeichen. Ohne Konten keine Taste.
 fn account_part(b: &BarCtl, short: bool, t: &Theme) -> Option<Part> {
-    if !b.view.has_accounts() {
+    if !b.codex_focused && !b.view.has_accounts() {
         return None;
     }
     let title = account_title(b);
     let limit = if short { 10 } else { 26 };
     let shown = if title.chars().count() > limit { format!("{}…", title.chars().take(limit - 1).collect::<String>()) } else { title };
+    let shown = if missing_codex_usage(b) { format!("{shown} · –%") } else { shown };
     Some(key_part("account", shown, None, account_region(b), &b.on_account, b, t))
 }
 
@@ -360,7 +402,7 @@ pub fn right_regions(b: &BarCtl, plan: &BarPlan) -> Vec<Region> {
     if let Some(u) = b.update.as_ref().filter(|_| plan.update) {
         regions.push(Region::new(trd!("Update verfügbar"), Some(u.version.clone())));
     }
-    if plan.account && b.view.has_accounts() {
+    if plan.account && (b.codex_focused || b.view.has_accounts()) {
         regions.push(account_region(b));
     }
     regions.push(Region::new(trd!("Status"), Some(spoken_status(b, plan))));
@@ -391,7 +433,10 @@ pub fn screen_error(t: &Theme) -> Hsla {
 /// Was Tooltip und Bildschirmleser vom Display bekommen: die Langform bzw. die Fehlermeldung, dazu die Nutzungswerte,
 /// die aus Platzmangel fehlen.
 fn spoken_status(b: &BarCtl, plan: &BarPlan) -> String {
-    format!("{}{}", b.error.clone().unwrap_or_else(|| logic::status_spoken(&b.counts)), dropped_usage(b, plan))
+    let status = b.error.clone().unwrap_or_else(|| logic::status_spoken(&b.counts));
+    let provider = if b.codex_focused && !plan.account { format!(" · {}", account_region(b).tooltip()) } else { String::new() };
+    let restart = if b.restart_for_network { format!(" · {}", network_restart_tip()) } else { String::new() };
+    format!("{status}{provider}{restart}{}", dropped_usage(b, plan))
 }
 
 fn lamp_color(lamp: Lamp, t: &Theme) -> Hsla {
@@ -511,6 +556,8 @@ pub(crate) mod tests {
         let click: Handler = Rc::new(|_, _, _| {});
         BarCtl {
             view: View::default(),
+            codex_focused: false,
+            restart_for_network: false,
             now: 0.,
             shown: UsageShown { session: true, weekly: true, fable: true },
             counts: StatusCounts::default(),
@@ -535,6 +582,28 @@ pub(crate) mod tests {
             update: None,
             fade: None,
         }
+    }
+
+    #[test]
+    fn focused_codex_only_shows_reported_windows() {
+        let mut b = test_ctl();
+        b.view.show_session = true;
+        b.view.codex = Some(kadrell_accounts::SharedAccount {
+            name: Some("Plus abcd".into()), weekly: Some(12.), weekly_reset: Some(1234), ..Default::default()
+        });
+        assert_eq!(usage_rows(&b).len(), 3);
+        b.codex_focused = true;
+        let rows = usage_rows(&b);
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].key, rows[0].pct, rows[0].reset), (UsageKey::Weekly, Some(12), Some(1234.)));
+        assert_eq!(account_title(&b), "Codex · Plus abcd");
+        b.view.codex.as_mut().unwrap().session = Some(3.);
+        assert_eq!(usage_rows(&b).len(), 2);
+        b.view.codex = None;
+        assert!(usage_rows(&b).is_empty());
+        assert!(missing_codex_usage(&b));
+        b.codex_focused = false;
+        assert_eq!(usage_rows(&b).len(), 3);
     }
 
     fn labels(b: &BarCtl) -> Vec<String> {

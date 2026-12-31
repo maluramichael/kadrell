@@ -80,6 +80,7 @@ impl AppState {
     pub fn new_codex_session(&mut self, cwd: &str, group: Option<&str>, show: bool, prompt: Option<String>, model: Option<String>, effort: Option<String>) -> String {
         let id = Session::new_codex_id();
         let mut session = Session::new(&id, cwd, now_ms(), &id, "");
+        session.codex_home = self.settings.opt_string(crate::usage::codex::HOME_KEY);
         session.claude_model = model;
         session.claude_effort = effort;
         self.add_session(session, group, show, prompt);

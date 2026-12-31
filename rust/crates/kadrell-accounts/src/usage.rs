@@ -341,7 +341,7 @@ impl UsageService {
         Some(out)
     }
 
-    /// Sofort einmal abfragen, etwa direkt nach einem Wechsel, ohne den Poll-Takt zu stören.
+    /// Nach einem Konto-Wechsel sofort abfragen. Die nächste Abfrage richtet sich nach dem neuen Konto.
     pub fn refresh_now(
         &mut self,
         now: f64,
@@ -349,7 +349,10 @@ impl UsageService {
         http: &dyn HttpClient,
         secrets: &dyn SecretStore,
     ) -> Outcome {
-        self.measure(now, account, http, secrets, 300.0)
+        let out = self.measure(now, account, http, secrets, self.interval);
+        self.delay = out.delay;
+        self.next_poll = now + out.delay;
+        out
     }
 
     fn measure(

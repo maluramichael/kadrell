@@ -413,7 +413,28 @@ fn native_items(entries: Vec<Entry>) -> Vec<gpui::MenuItem> {
 #[cfg(target_os = "macos")]
 pub(crate) fn set_native_menus_for(cx: &mut App, ctx: &MenuContext) {
     use gpui::Menu;
+    bind_native_rename_equivalent(cx, ctx.rename_stroke.as_deref());
     cx.set_menus(menus_for(ctx).into_iter().map(|m| Menu::new(m.name).items(native_items(m.entries))).collect::<Vec<_>>());
+}
+
+#[cfg(target_os = "macos")]
+fn bind_native_rename_equivalent(cx: &mut App, stroke: Option<&str>) {
+    // GPUI takes the native equivalent from the keymap. Window events use the live workspace shortcut table instead.
+    let desired = stroke.and_then(|key| {
+        let context = gpui::KeyBindingContextPredicate::parse("KadrellNativeMenu").expect("valid menu context");
+        KeyBinding::load(key, Box::new(RenameSession), Some(context.into()), false, None, cx).ok()
+    });
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    let mut existing = keymap.bindings_for_action(&RenameSession);
+    if existing.next().map(KeyBinding::keystrokes) == desired.as_ref().map(KeyBinding::keystrokes) && existing.next().is_none() {
+        return;
+    }
+    let bindings = keymap.bindings().filter(|b| !b.action().as_any().is::<RenameSession>()).cloned().chain(desired).collect::<Vec<_>>();
+    drop(existing);
+    drop(keymap);
+    cx.clear_key_bindings();
+    cx.bind_keys(bindings);
 }
 
 /// Windows kennt in GPUI kein App-Menü, `ui::menubar` zeichnet es.

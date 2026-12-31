@@ -286,6 +286,7 @@ impl Shell {
 
     fn tick(&mut self, cx: &mut Context<Self>) {
         self.clock = now_hhmm();
+        self.misc.check_executable();
         cx.notify();
     }
 

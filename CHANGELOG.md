@@ -2,6 +2,15 @@
 
 Neueste Version oben.
 
+## 2.6.0 (2026-12-31)
+
+- Feature: Die Statusleiste zeigt Konto und Kontingente der fokussierten Codex-Session.
+- Feature: Lokale Codex-Konten im Kontomenü wechseln und für neue Sessions verwenden.
+- Feature: Dateien auf eine Terminal-Kachel ziehen und ihre Pfade einfügen.
+- Fix: Mac: Das native Session-Menü zeigt das aktuelle Kürzel zum Umbenennen.
+- Fix: Mac: Kadrell weist nach dem Ersetzen der laufenden App auf den Neustart für den Heimnetz-Zugriff hin.
+- Fix: Nach einem Claude-Kontowechsel folgt die nächste Nutzungsabfrage dem Takt des neuen Kontos.
+
 ## 2.5.5 (2026-12-31)
 
 - Fix: Eine geänderte Belegung zum Umbenennen ersetzt F2 sofort, auch im Session-Menü.

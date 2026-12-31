@@ -21,6 +21,7 @@ use crate::models::{codex, pi};
 const TIMEOUT: Duration = Duration::from_secs(20);
 /// How long the process may take to end once its stdin is closed.
 const END_TIMEOUT: Duration = Duration::from_secs(2);
+pub(crate) const HOME_KEY: &str = "codex.accountHome";
 
 /// `Ok(None)`: no Codex, or nobody logged in with a ChatGPT plan. `Err`: no answer this time.
 pub type Reading = Result<Option<SharedAccount>, &'static str>;
@@ -114,11 +115,12 @@ pub struct Poll {
     last: Option<f64>,
     running: Option<Receiver<Reading>>,
     account: Option<SharedAccount>,
+    fresh: bool,
 }
 
 impl Poll {
     pub fn new(reader: Reader, interval: f64) -> Poll {
-        Poll { reader, interval, last: None, running: None, account: None }
+        Poll { reader, interval, last: None, running: None, account: None, fresh: false }
     }
 
     pub fn account(&self) -> Option<&SharedAccount> {
@@ -148,6 +150,7 @@ impl Poll {
             Some(Ok(reading)) => reading,
         };
         self.running = None;
+        self.fresh = reading.is_ok();
         match reading {
             Ok(account) => std::mem::replace(&mut self.account, account) != self.account,
             Err(step) => {
@@ -158,6 +161,81 @@ impl Poll {
     }
 }
 
+/// Each account keeps its own Codex home. The active choice affects new sessions, and a switch needs a fresh login read.
+pub struct Profiles {
+    polls: BTreeMap<String, Poll>,
+    active: String,
+    pending: Option<String>,
+    next: usize,
+}
+
+pub enum Switch {
+    Unchanged,
+    Confirmed(String),
+    Unavailable,
+}
+
+impl Profiles {
+    pub fn new(default: Reader, interval: f64) -> Self {
+        Self { polls: BTreeMap::from([(String::new(), Poll::new(default, interval))]), active: String::new(), pending: None, next: 0 }
+    }
+
+    pub fn discover(env: BTreeMap<String, String>, home: String, preferred: Option<String>, interval: f64) -> Self {
+        let standard = kadrell_claude::codex::config_dir(env.get("CODEX_HOME"), &home);
+        let mut profiles = Self::new(reader(env.clone(), home.clone()), interval);
+        let directory = std::path::Path::new(&standard).join("accounts");
+        for path in std::fs::read_dir(directory).into_iter().flatten().filter_map(Result::ok).map(|entry| entry.path()) {
+            let Some(name) = path.to_str().filter(|_| path.is_dir()) else { continue };
+            let mut env = env.clone();
+            env.insert("CODEX_HOME".into(), name.into());
+            profiles.polls.insert(name.into(), Poll::new(reader(env, home.clone()), interval));
+        }
+        if let Some(path) = preferred.filter(|path| profiles.polls.contains_key(path)) {
+            profiles.active = path;
+        }
+        profiles
+    }
+
+    pub fn select(&mut self, home: &str) -> bool {
+        let Some(poll) = self.polls.get_mut(home) else { return false };
+        poll.fresh = false;
+        if poll.running.is_none() {
+            poll.last = None;
+        }
+        self.pending = Some(home.into());
+        true
+    }
+
+    pub fn tick(&mut self, now: f64, lang: Lang) -> (bool, Switch) {
+        if let Some(home) = self.pending.as_ref() {
+            let poll = self.polls.get_mut(home).expect("pending profile was registered");
+            let changed = poll.tick(now, lang);
+            if poll.running.is_some() {
+                return (changed, Switch::Unchanged);
+            }
+            let home = self.pending.take().expect("pending profile was checked");
+            if !poll.fresh || poll.account().is_none() {
+                return (changed, Switch::Unavailable);
+            }
+            self.active = home.clone();
+            return (true, Switch::Confirmed(home));
+        }
+        let index = self.next;
+        self.next = (self.next + 1) % self.polls.len();
+        let poll = self.polls.values_mut().nth(index).expect("there is always a default profile");
+        (poll.tick(now, lang), Switch::Unchanged)
+    }
+
+    pub fn account(&self) -> Option<&SharedAccount> {
+        self.polls.get(&self.active)?.account()
+    }
+
+    pub fn snapshot(&self) -> (String, BTreeMap<String, SharedAccount>) {
+        let accounts = self.polls.iter().filter_map(|(path, poll)| Some((path.clone(), poll.account()?.clone()))).collect();
+        (self.active.clone(), accounts)
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -165,6 +243,33 @@ pub(crate) mod tests {
     /// Recorded with codex-cli 0.179.0 on 2026-12-29; e-mail, names and ids replaced.
     pub const RECORDED: &str = include_str!("codex_app_server.jsonl");
     const NOW: f64 = 1_798_549_023.;
+
+    fn select_profile(profiles: &mut Profiles, home: &str) -> Switch {
+        assert!(profiles.select(home));
+        assert_eq!(profiles.snapshot().0, if home.is_empty() { "/work" } else { "" });
+        for _ in 0..100 {
+            let (_, result) = profiles.tick(NOW, Lang::En);
+            if !matches!(result, Switch::Unchanged) {
+                return result;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("no result for Codex home {home}");
+    }
+
+    #[test]
+    fn only_a_confirmed_login_changes_the_active_codex_home() {
+        let account = |key: &str, weekly| SharedAccount { konto: key.into(), weekly: Some(weekly), ..Default::default() };
+        let mut profiles = Profiles::new(Arc::new(move |_, _| Ok(Some(account("personal", 10.)))), 300.);
+        profiles.polls.insert("/work".into(), Poll::new(Arc::new(move |_, _| Ok(Some(account("work", 30.)))), 300.));
+        profiles.polls.insert("/bad".into(), Poll::new(Arc::new(|_, _| Err("offline")), 300.));
+        assert!(matches!(select_profile(&mut profiles, "/bad"), Switch::Unavailable));
+        assert!(matches!(select_profile(&mut profiles, "/work"), Switch::Confirmed(path) if path == "/work"));
+        assert_eq!(profiles.account().unwrap().weekly, Some(30.));
+        assert!(matches!(select_profile(&mut profiles, ""), Switch::Confirmed(path) if path.is_empty()));
+        assert_eq!(profiles.account().unwrap().weekly, Some(10.));
+        assert_eq!(profiles.snapshot().1.len(), 2);
+    }
 
     /// Answers of a server that says `lines` and then falls silent.
     pub fn recorded(lines: &str) -> Reading {

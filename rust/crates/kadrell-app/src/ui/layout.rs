@@ -8,8 +8,9 @@ use std::time::Duration;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
-    Animation, AnimationExt, AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement,
+    Animation, AnimationExt, AnyElement, Bounds, Context, ExternalPaths, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement,
     Pixels, ScrollEvent, Stateful, StatefulInteractiveElement, Styled, canvas, div, px,
 };
 
@@ -392,6 +393,7 @@ fn placed(r: Rect, g: usize, s: usize, key: &str, spot: Spot, tile: AnyElement, 
     let host = format!("tile-{}", g * 100 + s);
     let (target, hover_key) = (key.to_string(), key.to_string());
     let menu_key = key.to_string();
+    let path_target = key.to_string();
     let (fg, corner) = (t.fg, tile_look::corner_radius((r.x, r.y), a.gap, a.scale));
     // Rahmen in Vordergrundfarbe, 2 px, solange eine Kachel darübergezogen wird.
     let hot = div()
@@ -401,12 +403,19 @@ fn placed(r: Rect, g: usize, s: usize, key: &str, spot: Spot, tile: AnyElement, 
         .rounded_tl(px(corner))
         .border_2()
         .border_color(gpui::transparent_black())
-        .group_drag_over::<DragTile>(host.clone(), move |s| s.border_color(fg));
+        .group_drag_over::<DragTile>(host.clone(), move |s| s.border_color(fg))
+        .when(spot != Spot::Row, |hot| hot.group_drag_over::<ExternalPaths>(host.clone(), move |s| s.border_color(fg)));
     let (width, scale, header) = (r.w / a.scale, a.scale, true);
     div()
         .id(("tile", g * 100 + s))
         .group(host)
         .on_drop(cx.listener(move |this, d: &DragTile, window, cx| this.drop_tile(d, &target, window, cx)))
+        .when(spot != Spot::Row, |tile| tile.on_drop(cx.listener(move |this, paths: &ExternalPaths, _, cx| {
+            if let Some(pane) = this.panes.get(&path_target) {
+                pane.update(cx, |pane, _| pane.paste_paths(paths));
+                cx.stop_propagation();
+            }
+        })))
         .on_hover(cx.listener(move |this, hovering: &bool, _, cx| {
             let was = this.layout.hover.clone();
             if *hovering {

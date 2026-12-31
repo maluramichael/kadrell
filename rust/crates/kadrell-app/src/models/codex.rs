@@ -36,6 +36,9 @@ pub fn launch(start: &AgentStart, settings: &Settings, binary: &str, is_file: &d
     let prompt = start.prompt.filter(|p| !(runs_in_cmd(&program) && has_cmd_metachar(p)));
     args.extend(launch_args(start.session.codex_thread(), &flags(start.session, settings), prompt));
     let mut env = tile_env_of(start);
+    if let Some(home) = &start.session.codex_home {
+        env.insert("CODEX_HOME".into(), home.clone());
+    }
     with_binary_path(&mut env, binary);
     if cfg!(windows) {
         // Die Hook-Zeile ruft `kadrell` ohne Pfad auf, siehe `codex::HOOK_COMMAND`.

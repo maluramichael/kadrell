@@ -153,3 +153,11 @@ x-update-fehlgeschlagen-7155 = Update failed
 x-tipp-naechste-wartende-2944 = { $arg1 } jumps to the next waiting session.
 
 x-tipp-gelb-wartet-2944 = Yellow means: Claude is waiting for you.
+
+x-codex-usage-5h = Codex usage over the last 5 hours
+x-codex-usage-7d = Codex usage over the last 7 days
+
+x-restart-replaced-app-tip = Kadrell was replaced. Restart it to restore access to your local network.
+
+x-codex-account-unavailable = Could not confirm the Codex account
+x-codex-account-retry = Check the login for this Codex account and try again.

@@ -75,6 +75,8 @@ pub struct MenuContext {
     pub moves: Vec<MoveTarget>,
     /// Beschriftung der aktuellen Belegung je Aktion; was fehlt, hat keine Belegung.
     pub bindings: Vec<(HotkeyAction, String)>,
+    #[cfg(target_os = "macos")]
+    pub rename_stroke: Option<String>,
 }
 
 impl MenuContext {
@@ -209,7 +211,11 @@ impl Shell {
         let ids: Vec<String> = key.into_iter().collect();
         let moves = move_targets(&self.state.store.groups.groups, &ids, &self.state.home());
         let bindings = HotkeyAction::ALL.iter().filter_map(|a| Some((*a, binding_label(self.ws.keys.key_of(*a)?)))).collect();
-        MenuContext { live: true, session, moves, bindings }
+        MenuContext {
+            live: true, session, moves, bindings,
+            #[cfg(target_os = "macos")]
+            rename_stroke: self.ws.keys.key_of(HotkeyAction::RenameSession).and_then(|key| crate::ui::ext::keys::keystroke(key, true)),
+        }
     }
 
     /// Einmal je Bild: hat sich etwas geändert, Menüleiste (Windows) und System-Menü (Mac) neu bauen.
