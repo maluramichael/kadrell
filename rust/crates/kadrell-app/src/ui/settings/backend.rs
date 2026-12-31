@@ -12,6 +12,13 @@ pub struct AccountInfo {
     pub plan: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodexAccountInfo {
+    pub home: String,
+    pub name: String,
+    pub active: bool,
+}
+
 /// Zustand eines Anbieters lokaler Modelle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProviderStatus {
@@ -67,6 +74,10 @@ pub trait Backend {
     fn remove_account(&mut self, id: &str);
     /// Das angemeldete Konto aufnehmen (die Mock-Daten brauchen das nicht).
     fn add_account(&mut self) {}
+    fn codex_accounts(&self) -> Vec<CodexAccountInfo> {
+        Vec::new()
+    }
+    fn switch_codex_account(&mut self, _home: &str) {}
     fn status(&self, provider: Provider) -> ProviderStatus;
     fn models(&self, provider: Provider) -> Vec<ModelInfo>;
     fn delete_model(&mut self, id: &str);

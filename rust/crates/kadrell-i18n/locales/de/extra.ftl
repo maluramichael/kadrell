@@ -161,3 +161,7 @@ x-restart-replaced-app-tip = Kadrell wurde ersetzt. Ein Neustart stellt den Zugr
 
 x-codex-account-unavailable = Codex-Konto konnte nicht bestätigt werden
 x-codex-account-retry = Prüfe die Anmeldung für dieses Codex-Konto und versuch es erneut.
+x-codex-no-account = Kein Codex-Konto gefunden
+x-claude-accounts = Claude-Konten
+x-claude-usage = Claude-Nutzung
+x-codex-accounts = Codex-Konten

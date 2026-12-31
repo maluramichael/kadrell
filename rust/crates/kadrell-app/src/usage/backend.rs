@@ -7,7 +7,7 @@ use std::sync::Arc;
 use gpui::{App, Global};
 
 use super::hub::{Cmd, Hub};
-use crate::ui::settings::backend::{AccountInfo, Backend, MockBackend, ModelInfo, ProviderStatus, PullInfo, SearchInfo};
+use crate::ui::settings::backend::{AccountInfo, Backend, CodexAccountInfo, MockBackend, ModelInfo, ProviderStatus, PullInfo, SearchInfo};
 use crate::ui::settings::model::Provider;
 
 /// Der Hub der Shell, für Dialoge, die ihn nicht über die Shell erreichen.
@@ -73,6 +73,19 @@ impl Backend for LiveBackend {
 
     fn add_account(&mut self) {
         self.hub.request(Cmd::AddCurrent);
+    }
+
+    fn codex_accounts(&self) -> Vec<CodexAccountInfo> {
+        let (active, accounts) = self.hub.codex_view();
+        accounts.into_iter().map(|(home, account)| CodexAccountInfo {
+            active: home == active,
+            name: account.name.unwrap_or_else(|| "Codex".into()),
+            home,
+        }).collect()
+    }
+
+    fn switch_codex_account(&mut self, home: &str) {
+        self.hub.request(Cmd::SwitchCodex(home.to_string()));
     }
 
     fn status(&self, provider: Provider) -> ProviderStatus {

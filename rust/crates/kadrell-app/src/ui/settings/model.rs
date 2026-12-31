@@ -26,6 +26,7 @@ pub enum Tone {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Msg {
     SwitchAccount(String),
+    SwitchCodexAccount(String),
     RemoveAccount(String),
     AddAccount,
     Reload(Provider),

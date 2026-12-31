@@ -161,3 +161,7 @@ x-restart-replaced-app-tip = Kadrell was replaced. Restart it to restore access 
 
 x-codex-account-unavailable = Could not confirm the Codex account
 x-codex-account-retry = Check the login for this Codex account and try again.
+x-codex-no-account = No Codex account found
+x-claude-accounts = Claude accounts
+x-claude-usage = Claude usage
+x-codex-accounts = Codex accounts

@@ -141,12 +141,15 @@ impl SettingsDialog {
         self.backend.reload(Provider::LlamaCpp);
         cx.spawn(async move |this, cx| {
             let mut seen = u64::MAX;
+            let mut seen_codex = Vec::new();
             loop {
                 cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
                 let alive = this.update(cx, |this, cx| {
                     let now = this.backend.generation();
-                    if now != seen {
+                    let codex = this.backend.codex_accounts();
+                    if now != seen || codex != seen_codex {
                         seen = now;
+                        seen_codex = codex;
                         cx.notify();
                     }
                 });
@@ -286,6 +289,7 @@ impl SettingsDialog {
     pub(super) fn press(&mut self, btn: &Btn, window: &mut Window, cx: &mut Context<Self>) {
         match &btn.msg {
             Msg::SwitchAccount(id) => self.backend.switch_account(id),
+            Msg::SwitchCodexAccount(home) => self.backend.switch_codex_account(home),
             Msg::RemoveAccount(id) => self.backend.remove_account(id),
             Msg::AddAccount => self.backend.add_account(),
             Msg::Reload(p) => self.backend.reload(*p),

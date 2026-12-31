@@ -252,6 +252,11 @@ impl Hub {
         lock(&self.view).clone()
     }
 
+    pub fn codex_view(&self) -> (String, BTreeMap<String, SharedAccount>) {
+        let view = lock(&self.view);
+        (view.codex_home.clone(), view.codex_accounts.clone())
+    }
+
     pub fn request(&self, cmd: Cmd) {
         lock(&self.commands).push(cmd);
     }

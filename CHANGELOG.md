@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.8.0 (2026-12-31)
+
+- Feature: Lokale Codex-Konten direkt im Einstellungen-Tab „Konten“ anzeigen und wechseln.
+
 ## 2.7.0 (2026-12-31)
 
 - Feature: Die Statistik zeigt jetzt auch den Verlauf der Codex-Limits, je Konto ein eigenes Diagramm.

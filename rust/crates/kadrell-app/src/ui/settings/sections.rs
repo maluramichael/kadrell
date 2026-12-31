@@ -12,7 +12,7 @@ use kadrell_core::settings::{
 };
 use serde_json::Value;
 
-use super::backend::{Backend, ProviderStatus};
+use super::backend::{Backend, CodexAccountInfo, ProviderStatus};
 use super::model::{Block, Btn, Control, Icon, Msg, Provider, Row, Setter, Tone};
 use super::shortcut::{self, Platform};
 use super::tabs::Tab;
@@ -208,10 +208,9 @@ fn account_row(a: &super::backend::AccountInfo, active: Option<&str>) -> Row {
     Row::new(&format!("account.{}", a.id), &title, Control::Info { text, tone: Tone::Accent, buttons })
 }
 
-fn accounts(c: &Context) -> Block {
+fn claude_usage(c: &Context) -> Block {
     let s = c.settings;
-    let mut rows = account_rows(c);
-    rows.extend([
+    let rows = vec![
         on_off("autoswitchEnabled", de!("Automatisch wechseln bei Limit"), s.autoswitch_enabled(), Settings::set_autoswitch_enabled),
         slider("autoswitchThreshold", de!("Umschalten ab Auslastung"), s.autoswitch_threshold() as f64, AUTOSWITCH_RANGE, 1., "%", true, |s, v| {
             s.set_autoswitch_threshold(v as i64)
@@ -222,8 +221,29 @@ fn accounts(c: &Context) -> Block {
         on_off("barShowSession", de!("5-Stunden-Limit in der Leiste (bei Ultra nie)"), s.bar_show_session(), Settings::set_bar_show_session),
         on_off("barShowWeekly", de!("7-Tage-Limit in der Leiste"), s.bar_show_weekly(), Settings::set_bar_show_weekly),
         on_off("barShowFable", de!("Fable-Kontingent in der Leiste"), s.bar_show_fable(), Settings::set_bar_show_fable),
-    ]);
-    block(de!("Konten"), de!("mehrere Claude-Accounts, Umschalten ohne neues Login"), rows)
+    ];
+    block(de!("Claude-Nutzung"), "", rows)
+}
+
+fn codex_accounts(accounts: Vec<CodexAccountInfo>) -> Block {
+    let rows = if accounts.is_empty() {
+        vec![Row::new("codexAccount.empty", de!("Kein Codex-Konto gefunden"), Control::Info {
+            text: "codex login".into(), tone: Tone::Muted, buttons: vec![],
+        })]
+    } else {
+        accounts.into_iter().map(|a| {
+            let profile = std::path::Path::new(&a.home).file_name().and_then(|name| name.to_str());
+            let profile = profile.map(str::to_string).unwrap_or_else(|| tx(de!("Standard")));
+            let title = format!("{profile} · {}", a.name);
+            let (text, buttons) = if a.active {
+                (tx(de!("aktiv")), vec![])
+            } else {
+                (String::new(), vec![Btn::text(de!("Wechseln"), Msg::SwitchCodexAccount(a.home.clone()))])
+            };
+            Row::new(&format!("codexAccount.{}", a.home), &title, Control::Info { text, tone: Tone::Accent, buttons })
+        }).collect()
+    };
+    block(de!("Codex-Konten"), de!("gilt für neu gestartete Codex-Prozesse"), rows)
 }
 
 fn language_label(l: Language) -> &'static str {
@@ -626,7 +646,11 @@ pub fn build_tab(tab: Tab, c: &Context, armed: Option<&str>) -> Vec<Block> {
     match tab {
         Tab::General => vec![sessions(c), auto_mode(c), asks(c), updates(c)],
         Tab::Agents => vec![claude(c), codex(c)],
-        Tab::Accounts => vec![accounts(c)],
+        Tab::Accounts => vec![
+            block(de!("Claude-Konten"), "", account_rows(c)),
+            codex_accounts(c.backend.codex_accounts()),
+            claude_usage(c),
+        ],
         Tab::Appearance => vec![appearance(c), customize(c), tree(c)],
         Tab::Models => vec![ollama(c, armed), llama_cpp(c, armed), features(c)],
         Tab::Shortcuts => vec![hotkey_block(true, navigation_actions(), c), hotkey_block(false, tile_actions(), c)],
@@ -668,18 +692,30 @@ mod tests {
 
     /// Kein Abschnitt fehlt und keiner steht in zwei Tabs.
     #[test]
-    fn the_tabs_hold_all_fifteen_blocks() {
+    fn each_block_is_in_its_tab() {
         let settings = Settings::default();
         let backend = MockBackend::new();
         let c = Context { settings: &settings, backend: &backend, theme_id: "mocha", platform: Platform::Windows };
         let heads = |t: Tab| -> Vec<String> { build_tab(t, &c, None).iter().map(|b| b.heading.as_ref().map(|h| h.0.clone()).unwrap_or_default()).collect() };
         assert_eq!(heads(Tab::General), ["Sessions", "Auto-Modus", "Rückfragen", "Updates"]);
         assert_eq!(heads(Tab::Agents), ["Claude", "Codex"]);
-        assert_eq!(heads(Tab::Accounts), ["Konten"]);
+        assert_eq!(heads(Tab::Accounts), ["Claude-Konten", "Codex-Konten", "Claude-Nutzung"]);
         assert_eq!(heads(Tab::Appearance), ["Darstellung", "Anpassen", "Baum und Kacheln"]);
         assert_eq!(heads(Tab::Models), ["Lokale Modelle: Ollama", "Lokale Modelle: llama.cpp", "Modelle für Funktionen"]);
         assert_eq!(heads(Tab::Shortcuts), ["Tastenkürzel", ""]);
-        assert_eq!(built().len(), 15);
+        assert_eq!(built().len(), 17);
+    }
+
+    #[test]
+    fn only_inactive_codex_accounts_have_a_switch_button() {
+        let block = codex_accounts(vec![
+            CodexAccountInfo { home: String::new(), name: "Plus 1234".into(), active: true },
+            CodexAccountInfo { home: "/codex/accounts/work".into(), name: "Team 5678".into(), active: false },
+        ]);
+        let controls = &block.rows;
+        assert!(matches!(&controls[0].control, Control::Info { text, buttons, .. } if !text.is_empty() && buttons.is_empty()));
+        assert!(matches!(&controls[1].control, Control::Info { buttons, .. }
+            if buttons.len() == 1 && buttons[0].msg == Msg::SwitchCodexAccount("/codex/accounts/work".into())));
     }
 
     #[test]
