@@ -36,7 +36,7 @@ fn two_groups() -> MockHandler {
     h
 }
 
-/// Schlüssel rekursiv, Arrays über ihr erstes Element: dieselbe Form wie `docs/contract/ls.json`.
+/// Schlüssel rekursiv, Arrays über ihr erstes Element: dieselbe Form wie `docs/contract/ls-rust.json`.
 fn shape(v: &Value) -> Value {
     match v {
         Value::Object(m) => Value::Object(m.iter().map(|(k, v)| (k.clone(), shape(v))).collect()),
@@ -58,7 +58,7 @@ fn list_json_matches_contract() {
     let r = run(&mut h, &["ls", "--json"]);
     assert_eq!(r.status, 0);
     let ours: Value = serde_json::from_str(&r.stdout).unwrap();
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../docs/contract/ls.json");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../docs/contract/ls-rust.json");
     let contract: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     assert_eq!(shape(&ours), shape(&contract));
     assert_eq!(ours["layout"], "spiral");
@@ -68,8 +68,8 @@ fn list_json_matches_contract() {
     assert_eq!(ours["groups"][0]["sessions"][1]["shown"], false);
     // Sortierte Schlüssel wie bei der Mac-App, unabhängig von `preserve_order`.
     let keys: Vec<&str> = r.stdout.lines().filter(|l| l.starts_with("      \"") || l.starts_with("          \"")).map(|l| l.trim().split('"').nth(1).unwrap()).collect();
-    let first_session: Vec<&str> = keys.iter().copied().skip_while(|k| *k != "branch").take(9).collect();
-    assert_eq!(first_session, ["branch", "cwd", "focused", "key", "running", "sessionId", "shown", "status", "title"]);
+    let first_session: Vec<&str> = keys.iter().copied().skip_while(|k| *k != "branch").take(11).collect();
+    assert_eq!(first_session, ["branch", "cwd", "focused", "harness", "key", "model", "running", "sessionId", "shown", "status", "title"]);
     assert!(r.stdout.starts_with("{\n  \"focused\" : \"s1\",\n  \"groups\" : ["), "{}", r.stdout);
 }
 
@@ -337,6 +337,11 @@ fn new_session_resume_checks() {
 fn new_session_pi_and_host() {
     let mut h = two_groups();
     assert_eq!(stderr(run(&mut h, &["new", "--pi"])), "kadrell: --pi braucht pi und ein Modell unter Einstellungen › Modelle für Funktionen › Pi-Sessions\n");
+    let model = "local-ollama/team/qwen4-128k:latest";
+    let r = run(&mut h, &["new", "--pi", "--model", model, "--effort", "off", "-d", "Idee"]);
+    assert_eq!(r.status, 0, "{}", r.stderr);
+    let req = last_new(&h);
+    assert!(req.pi && req.model.as_deref() == Some(model) && req.effort.as_deref() == Some("off"));
     h.pi = true;
     assert_eq!(run(&mut h, &["new", "--pi", "-d", "Idee"]).status, 0);
     assert!(last_new(&h).pi);

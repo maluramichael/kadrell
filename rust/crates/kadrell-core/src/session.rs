@@ -72,7 +72,7 @@ impl SessionStatus {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
-    /// Modell und Effort nur dieser Claude- oder Codex-Session (`kadrell new --model --effort`), `None` = Einstellung der App.
+    /// Modell und Effort nur dieser Claude-, Codex- oder Pi-Session (`kadrell new --model --effort`), `None` = Einstellung der App.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claude_effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

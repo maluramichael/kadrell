@@ -121,6 +121,7 @@ pub enum Command {
 }
 
 pub const STATES: [&str; 3] = ["working", "waiting", "idle"];
+const PI_EFFORTS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// Codex kennt bei manchen Modellen eine Stufe mehr.
 const CODEX_EFFORTS: [&str; 6] = ["low", "medium", "high", "xhigh", "max", "ultra"];
@@ -140,8 +141,9 @@ Aus einer Session heraus nur Sessions der eigenen Gruppe, außer „Sessions dü
                                                        Session starten, optional mit erster Nachricht;
                                                        -d: im Hintergrund, Auswahl bleibt;
                                                        --model/--effort: nur für diese Session statt der
-                                                       Einstellung (auch mit --resume, nicht mit --pi oder --host);
-                                                       --pi: Pi mit dem lokalen Modell der Pi-Sessions;
+                                                       Einstellung (auch mit --resume, nicht mit --host);
+                                                       --pi: Pi mit --model provider/id oder aus Pi-Sessions;
+                                                       --effort bei Pi auch off und minimal;
                                                        --codex: Codex CLI statt Claude (--effort auch ultra);
                                                        --resume: bestehende Konversation übernehmen
                                                        (Claude darf dort nicht mehr laufen, -c = ihr Ordner)
@@ -387,8 +389,8 @@ fn parse_new(rest: &[String]) -> Result<Command> {
         tmux: a.get("--tmux"),
         pi: a.has("--pi"),
         codex: a.has("--codex"),
-        model: model(a.get("--model"))?,
-        effort: effort(a.get("--effort"), if a.has("--codex") { &CODEX_EFFORTS } else { &EFFORTS })?,
+        model: if a.has("--pi") { pi_model(a.get("--model"))? } else { model(a.get("--model"))? },
+        effort: effort(a.get("--effort"), if a.has("--pi") { &PI_EFFORTS } else if a.has("--codex") { &CODEX_EFFORTS } else { &EFFORTS })?,
     }))
 }
 
@@ -410,8 +412,7 @@ fn check_new_combination(a: &Args, has_prompt: bool) -> Result<()> {
     check_non_claude(a)
 }
 
-/// Pi, Codex und Remote-Kacheln starten kein eigenes `claude`: dort gilt `--resume` nicht, `--model` und `--effort` nur
-/// bei Codex.
+/// Nur Claude kann eine Konversation per `--resume` übernehmen.
 fn check_non_claude(a: &Args) -> Result<()> {
     let host = a.get("--host").is_some();
     if a.has("--pi") && (a.get("--resume").is_some() || host) {
@@ -420,8 +421,8 @@ fn check_non_claude(a: &Args) -> Result<()> {
     if a.has("--codex") && (a.has("--pi") || a.get("--resume").is_some() || host) {
         return Err(ControlError::new("--codex nicht mit --pi, --resume oder --host kombinieren"));
     }
-    if (a.has("--pi") || host) && (a.get("--model").is_some() || a.get("--effort").is_some()) {
-        return Err(ControlError::new("--model und --effort gelten nur für Claude- und Codex-Sessions, nicht mit --pi oder --host"));
+    if host && (a.get("--model").is_some() || a.get("--effort").is_some()) {
+        return Err(ControlError::new("--model und --effort nicht mit --host kombinieren"));
     }
     Ok(())
 }
@@ -445,6 +446,13 @@ fn model(m: Option<String>) -> Result<Option<String>> {
     } else {
         Err(ControlError::new("--model braucht einen Alias oder eine Modell-Id, z. B. opus oder claude-opus-5-5"))
     }
+}
+
+fn pi_model(m: Option<String>) -> Result<Option<String>> {
+    let Some(m) = m else { return Ok(None) };
+    let valid = m.split_once('/').is_some_and(|(provider, id)| !provider.is_empty() && !id.is_empty())
+        && !m.starts_with('-') && m.chars().all(|c| c.is_ascii_alphanumeric() || "._-/:+".contains(c));
+    if valid { Ok(Some(m)) } else { Err(ControlError::new("--pi --model braucht provider/id, z. B. local-ollama/qwen4-128k:latest")) }
 }
 
 fn effort(e: Option<String>, allowed: &[&str]) -> Result<Option<String>> {
@@ -588,7 +596,7 @@ Die Session-Keys stehen in `kadrell ls`. Exit-Code 1 bei Fehlern, Meldung auf st
             assert!(parse(&argv(&v)).is_err(), "{bad:?}");
         }
         assert_eq!(err(&["new", "--effort", "huge"]), "--effort low|medium|high|xhigh|max");
-        assert_eq!(err(&["new", "--pi", "--model", "opus"]), "--model und --effort gelten nur für Claude- und Codex-Sessions, nicht mit --pi oder --host");
+        assert_eq!(err(&["new", "--pi", "--effort", "ultra"]), "--effort off|minimal|low|medium|high|xhigh|max");
     }
 
     #[test]

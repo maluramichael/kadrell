@@ -109,8 +109,13 @@ impl ControlHandler for AppState {
             return Ok(self.new_remote_session(host, request.tmux.as_deref(), request.show));
         }
         if request.pi {
-            let model = self.pi_model().ok_or_else(|| ControlError::new("--pi braucht pi und ein Modell unter Einstellungen › Modelle für Funktionen › Pi-Sessions"))?;
-            return Ok(self.new_pi_session(&request.cwd, request.group.as_deref(), request.show, request.prompt, &model));
+            let model = if let Some(name) = request.model {
+                self.pi_binary().ok_or_else(|| ControlError::new("--pi braucht pi im PATH oder unter ~/.local/bin"))?;
+                kadrell_claude::pi::PiModel::Provider(name)
+            } else {
+                self.pi_model().ok_or_else(|| ControlError::new("--pi braucht pi und ein Modell unter Einstellungen › Modelle für Funktionen › Pi-Sessions"))?
+            };
+            return Ok(self.new_pi_session(&request.cwd, request.group.as_deref(), request.show, request.prompt, model, request.effort));
         }
         if request.codex {
             return Ok(self.new_codex_session(&request.cwd, request.group.as_deref(), request.show, request.prompt, request.model, request.effort));

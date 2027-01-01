@@ -103,6 +103,14 @@ pub fn run(argv: &[String], opts: &ClientOptions, out: &mut dyn Write, err: &mut
     if let Some(code) = precheck(argv, out, err) {
         return code;
     }
+    // Pi selbst kennt auch die über Erweiterungen registrierten Modelle. Die Abfrage läuft im
+    // CLI-Prozess, damit weder die Oberfläche noch der Steuerkanal darauf warten müssen.
+    if let Ok(Command::New(n)) = command::parse(argv)
+        && n.pi && let Some(model) = n.model
+        && let Err(message) = check_pi_model(&model, n.dir.as_deref(), &opts.cwd)
+    {
+        return fail(err, &message);
+    }
     let req = ControlRequest::new(argv.to_vec(), opts.cwd.clone(), opts.caller.clone());
     match request(&req, opts, err) {
         Ok(resp) => {
@@ -112,6 +120,33 @@ pub fn run(argv: &[String], opts: &ClientOptions, out: &mut dyn Write, err: &mut
         }
         Err(message) => fail(err, &message),
     }
+}
+
+fn check_pi_model(model: &str, dir: Option<&str>, cwd: &str) -> Result<(), String> {
+    let home = Paths::from_env().home;
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let names: &[&str] = if cfg!(windows) { &["pi.exe", "pi.cmd", "pi.bat"] } else { &["pi"] };
+    let binary = std::env::split_paths(&path).chain([home.join(".local/bin")])
+        .flat_map(|d| names.iter().map(move |name| d.join(name)))
+        .find(|p| p.is_file()).ok_or("--pi braucht pi im PATH oder unter ~/.local/bin")?;
+    let mut cmd = std::process::Command::new(binary);
+    if let Some(dir) = dir {
+        cmd.current_dir(kadrell_core::targets::resolve_path(dir, cwd, &home));
+    }
+    let output = cmd.arg("--list-models").output().map_err(|e| format!("pi --list-models: {e}"))?;
+    if !output.status.success() {
+        return Err(format!("pi --list-models: {}", String::from_utf8_lossy(&output.stderr).trim()));
+    }
+    check_pi_catalog(model, &String::from_utf8_lossy(&output.stdout))
+}
+
+fn check_pi_catalog(model: &str, catalog: &str) -> Result<(), String> {
+    let found = catalog.lines().any(|line| {
+        let mut columns = line.split_whitespace();
+        let pair = columns.next().zip(columns.next());
+        pair != Some(("provider", "model")) && pair == model.split_once('/')
+    });
+    if found { Ok(()) } else { Err(format!("Unbekanntes Pi-Modell „{model}“, siehe pi --list-models")) }
 }
 
 /// Hilfe und Tippfehler beantwortet die CLI selbst, vor jeder Prüfung des Kanals (Swift parst zuerst). `Some(exit)`,
@@ -284,6 +319,15 @@ mod tests {
         assert_eq!(precheck(&args(&["--profile", "x"]), &mut out, &mut err), Some(1), "Option im Befehl ist unbekannt");
         assert_eq!(precheck(&args(&["ls"]), &mut out, &mut err), None);
         assert_eq!(precheck(&args(&["ext-host"]), &mut out, &mut err), Some(1));
+    }
+
+    #[test]
+    fn pi_catalog_requires_the_exact_provider_and_complete_id() {
+        let catalog = "provider  model  context\nlocal-ollama  org/qwen:latest  128K";
+        assert!(check_pi_catalog("local-ollama/org/qwen:latest", catalog).is_ok());
+        for unknown in ["provider/model", "other/org/qwen:latest", "local-ollama/org/qwen", "local-ollama/org/qwen:bad"] {
+            assert!(check_pi_catalog(unknown, catalog).unwrap_err().contains(unknown));
+        }
     }
 
     fn launcher(dir: &Path) -> SelfLauncher {

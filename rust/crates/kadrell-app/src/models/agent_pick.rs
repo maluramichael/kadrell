@@ -299,7 +299,7 @@ impl Shell {
             }
             AgentKind::Pi => {
                 if let Some(model) = self.state.pi_model() {
-                    self.state.new_pi_session(cwd, group.as_deref(), true, prompt, &model);
+                    self.state.new_pi_session(cwd, group.as_deref(), true, prompt, model, None);
                 }
             }
         }

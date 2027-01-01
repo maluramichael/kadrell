@@ -2,6 +2,10 @@
 
 Neueste Version oben.
 
+## 2.9.0 (2027-01-01)
+
+- Feature: Beim Start einer Pi-Kachel über die Kommandozeile lassen sich Modell und Denkstufe für diese Sitzung wählen.
+
 ## 2.8.1 (2026-12-31)
 
 - Fix: Beim Start von Codex-Kacheln entfällt die Warnung zur gewählten Reasoning-Stufe.

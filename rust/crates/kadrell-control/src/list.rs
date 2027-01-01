@@ -1,5 +1,5 @@
 //! Ausgabe von `kadrell ls` (Text und `--json`) und `ssh-hosts`, wie `AppDelegate+Control.swift` und
-//! `docs/contract/ls.json` sie festlegen. Die Felder stehen in den Strukturen alphabetisch: die Mac-App schreibt
+//! `docs/contract/ls-rust.json` sie festlegen. Die Felder stehen in den Strukturen alphabetisch: die Mac-App schreibt
 //! sortierte Schlüssel, und das soll nicht davon abhängen, ob irgendwo im Workspace `preserve_order` an ist.
 //! Fehlt `focused` oder `branch`, fehlt der Schlüssel (kein `null`).
 
@@ -32,7 +32,9 @@ struct LsSession {
     branch: Option<String>,
     cwd: String,
     focused: bool,
+    harness: &'static str,
     key: String,
+    model: Option<String>,
     running: bool,
     session_id: String,
     shown: bool,
@@ -58,7 +60,9 @@ fn collect(h: &dyn ControlHandler) -> LsOut {
             branch: s.branch.clone(),
             cwd: s.cwd.clone(),
             focused: focused.as_deref() == Some(s.id.as_str()),
+            harness: if s.is_remote() { "ssh" } else if s.is_shell() { "shell" } else { s.agent().raw() },
             key: s.id.clone(),
+            model: s.claude_model.clone().or_else(|| s.model.as_ref().map(|m| m.replacen('|', "/", 1))),
             running: state == RunState::Running,
             session_id: s.session_id.clone(),
             shown: selected.contains(&s.id),

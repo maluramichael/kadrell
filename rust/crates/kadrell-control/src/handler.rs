@@ -59,7 +59,7 @@ pub struct NewRequest {
     /// Remote-Kachel per ssh zu diesem Host, mit `tmux` als Session dort. Dann sind Gruppe und Ordner leer.
     pub host: Option<String>,
     pub tmux: Option<String>,
-    /// Pi statt Claude. Ob Pi und ein Modell vorhanden sind, steht schon fest (`pi_available`).
+    /// Pi statt Claude. Ohne --model muss eine Voreinstellung vorhanden sein.
     pub pi: bool,
     /// Codex CLI statt Claude, schon geprüft (`codex_available`).
     pub codex: bool,

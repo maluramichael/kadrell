@@ -1,7 +1,7 @@
 //! Kadrell-Steuerkanal: die Kommandozeile `kadrell <befehl>` und der Kanal zur laufenden App (wie `tmux`).
 //! Portiert aus der Mac-App (`Services/Control.swift`, `ControlSocket.swift`, `AppDelegate+Control.swift`,
 //! `Hooks.swift`) und der Windows-Version (`windows/src`). Befehle, Flags, Meldungen und `ls --json` gelten
-//! unverändert nach `docs/cli-contract.md` und `docs/contract/ls.json`; auf beiden Systemen gibt es jetzt alle Befehle.
+//! unverändert nach `docs/cli-contract.md` und `docs/contract/ls-rust.json`; auf beiden Systemen gibt es jetzt alle Befehle.
 //!
 //! | Modul | Inhalt |
 //! | --- | --- |

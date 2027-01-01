@@ -56,11 +56,13 @@ impl AppState {
         pi_launch::locate(name, &self.env.base.environment, &self.home(), &|p| std::path::Path::new(p).is_file())
     }
 
-    /// Neue Pi-Session im Ordner `cwd`, mit dem Modell der Einstellung (Pis Standard ohne lokales Modell).
-    pub fn new_pi_session(&mut self, cwd: &str, group: Option<&str>, show: bool, prompt: Option<String>, model: &PiModel) -> String {
+    /// Neue Pi-Session im Ordner `cwd`, mit optionalem Provider-Modell und Thinking-Stufe für diese Kachel.
+    pub fn new_pi_session(&mut self, cwd: &str, group: Option<&str>, show: bool, prompt: Option<String>, model: PiModel, thinking: Option<String>) -> String {
         let id = Session::new_pi_id();
         let mut session = Session::new(&id, cwd, now_ms(), &id, "");
         session.model = model.local().map(LocalModelRef::string);
+        if let PiModel::Provider(name) = model { session.claude_model = Some(name); }
+        session.claude_effort = thinking;
         self.add_session(session, group, show, prompt);
         id
     }

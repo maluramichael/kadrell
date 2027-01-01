@@ -54,10 +54,11 @@ impl LocalModelRef {
     }
 }
 
-/// Womit eine Pi-Session startet: mit Pis eigenem Standard oder einem lokalen Modell.
+/// Womit eine Pi-Session startet: mit Pis Standard, einer Provider-ID oder einem lokalen Modell.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PiModel {
     PiDefault,
+    Provider(String),
     Local(LocalModelRef),
 }
 
@@ -72,7 +73,7 @@ impl PiModel {
     pub fn local(&self) -> Option<&LocalModelRef> {
         match self {
             PiModel::Local(r) => Some(r),
-            PiModel::PiDefault => None,
+            PiModel::PiDefault | PiModel::Provider(_) => None,
         }
     }
 }
@@ -128,10 +129,16 @@ pub struct PiLaunch {
     pub env: BTreeMap<String, String>,
 }
 
-/// Ohne `model` nimmt Pi sein eigenes Standardmodell. `base_url` ist die Adresse des Providers ohne `/v1`; fehlt sie
+/// Ohne lokales Modell oder Provider-ID nimmt Pi sein Standardmodell. `base_url` ist die Adresse des Providers ohne `/v1`; fehlt sie
 /// (llama.cpp ließ sich nicht starten), startet Pi trotzdem und zeigt den Fehler selbst.
-pub fn launch(pi_session_id: &str, model: Option<&LocalModelRef>, base_url: Option<&str>, prompt: Option<&str>) -> PiLaunch {
+pub fn launch(pi_session_id: &str, model: Option<&LocalModelRef>, base_url: Option<&str>, provider_model: Option<&str>, thinking: Option<&str>, prompt: Option<&str>) -> PiLaunch {
     let mut args: Vec<String> = model.map(|m| vec!["--provider".into(), PROVIDER.into(), "--model".into(), m.name.clone()]).unwrap_or_default();
+    if let Some(name) = provider_model {
+        args.extend(["--model".into(), name.into()]);
+    }
+    if let Some(level) = thinking {
+        args.extend(["--thinking".into(), level.into()]);
+    }
     args.extend(["--session-id".to_string(), pi_session_id.to_string()]);
     if let Some(p) = prompt.filter(|p| !p.is_empty()) {
         args.push(safe_prompt(p));
@@ -198,7 +205,7 @@ mod tests {
 
     #[test]
     fn launch_passes_model_address_and_prompt() {
-        let l = launch("sid", Some(&model()), Some("http://127.0.0.1:11434"), Some("Idee"));
+        let l = launch("sid", Some(&model()), Some("http://127.0.0.1:11434"), None, None, Some("Idee"));
         assert_eq!(l.args, ["--provider", "kadrell", "--model", "qwen3.6:35b-a3b-q4_K_M", "--session-id", "sid", "Idee"]);
         assert_eq!(l.env["KADRELL_PI"], "1");
         assert_eq!(l.env["KADRELL_PI_MODEL"], "qwen3.6:35b-a3b-q4_K_M");
@@ -207,7 +214,7 @@ mod tests {
 
     #[test]
     fn launch_without_address_or_prompt() {
-        let l = launch("sid", Some(&model()), None, None);
+        let l = launch("sid", Some(&model()), None, None, None, None);
         assert_eq!(l.args.len(), 6, "ohne Prompt kein leeres Argument");
         assert!(!l.env.contains_key("KADRELL_PI_BASE_URL"));
     }
@@ -215,7 +222,7 @@ mod tests {
     /// Ohne Modell nimmt Pi seinen eigenen Standard (z. B. Olla): kein Provider „kadrell“, keine Adresse.
     #[test]
     fn launch_without_model_uses_pi_default() {
-        let l = launch("sid", None, Some("http://127.0.0.1:11434"), Some("Idee"));
+        let l = launch("sid", None, Some("http://127.0.0.1:11434"), None, None, Some("Idee"));
         assert_eq!(l.args, ["--session-id", "sid", "Idee"]);
         assert_eq!(l.env, BTreeMap::from([("KADRELL_PI".to_string(), "1".to_string())]));
     }

@@ -64,7 +64,8 @@ pub fn with_binary_path(env: &mut BTreeMap<String, String>, binary: &str) {
 pub fn launch(start: &AgentStart, binary: &str) -> LaunchSpec {
     let model: Option<LocalModelRef> = start.session.model.as_deref().and_then(LocalModelRef::parse);
     let prompt = start.prompt.filter(|p| !(runs_in_cmd(binary) && has_cmd_metachar(p)));
-    let launch = pi::launch(start.session.pi_session_id(), model.as_ref(), start.base_url, prompt);
+    let launch = pi::launch(start.session.pi_session_id(), model.as_ref(), start.base_url,
+        start.session.claude_model.as_deref(), start.session.claude_effort.as_deref(), prompt);
     let mut env = tile_env_of(start);
     env.extend(launch.env);
     with_binary_path(&mut env, binary);
@@ -113,6 +114,18 @@ mod tests {
         assert!(!spec.env.contains_key("CLAUDECODE"));
         assert!(spec.env["PATH"].starts_with("/opt/pi/bin"), "{}", spec.env["PATH"]);
         assert_eq!(spec.cwd, "/p");
+    }
+
+    #[test]
+    fn pi_restart_keeps_model_thinking_and_conversation() {
+        let mut s = session(None);
+        let model = "local-ollama/qwen4-128k:latest";
+        s.claude_model = Some(model.into());
+        s.claude_effort = Some("high".into());
+        let restored = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+        let spec = launch(&start(&restored, &BTreeMap::new(), None), "/opt/pi/bin/pi");
+        assert_eq!(spec.args, ["--model", model, "--thinking", "high", "--session-id", "abc"]);
+        assert!(!spec.env.contains_key("KADRELL_PI_MODEL"));
     }
 
     #[test]

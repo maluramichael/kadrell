@@ -37,6 +37,12 @@ Dazu `ssh-hosts [--json]`, `layout grid|main|spiral|custom|scroll|stack`, `zoom 
 und `select -a`. Sie gelten in der App (`rust/`, Mac und Windows). Die
 Windows-Terminal-App (`windows/`) meldet sie als unbekannt.
 
+Pi in der Rust-App ab 2.9.0 unterstützt `new --pi [--model provider/id] [--effort off|minimal|low|medium|high|xhigh|max]`.
+Bei explizitem Modell prüft die CLI den vollständigen Namen in `pi --list-models`, etwa `local-ollama/qwen4-128k:latest`.
+Ein unbekannter Name ergibt Exit 1 ohne Kachel. Ohne `--model` gilt die Einstellung „Pi-Sessions“.
+`--effort` setzt Pis `--thinking`. Nach `stop` und `resume` sowie beim Neustart bleiben die Optionen und Pis
+`--session-id` erhalten. `new --pi` lässt sich nicht mit `--resume`, `--host` oder `--codex` kombinieren.
+
 Codex CLI (Rust-App, Windows und Mac): `new --codex [--model m] [--effort e]` (`--effort` dort auch `ultra`, nicht mit
 `--pi`, `--resume` oder `--host`) und `hook codex` (wie `hook claude`, für die Hooks von Codex).
 
@@ -45,8 +51,12 @@ Rust-App, auf Windows wie auf dem Mac. Die Swift-Mac-App kennt es nicht.
 
 ## `ls --json`
 
-Form siehe `docs/contract/ls.json`. Die Tests `list_json_matches_contract` (Windows-Terminal-App in `windows/`, Rust-App
-in `rust/crates/kadrell-control`) prüfen, dass die eigene Ausgabe genau diese Schlüssel und Typen hat. `branch` und
+Die Tests `list_json_matches_contract` prüfen die Rust-App gegen `docs/contract/ls-rust.json` und die ältere
+Windows-Terminal-App gegen `docs/contract/ls.json`. Die Rust-App nennt ab 2.9.0 pro Kachel zusätzlich
+`harness` (`pi`, `codex`, `claude`, `shell` oder `ssh`) und `model` (gespeichertes Startmodell, sonst `null`).
+`running` gibt an, ob der Prozess läuft. Pi meldet Arbeit als `running`, Dialoge als `waiting` und das Ende
+einer Antwort als `idle`. Eine Rückfrage im Antworttext bleibt `idle`.
+`branch` und
 `focused` fehlen, wenn es keinen Branch bzw. keine fokussierte Session gibt. `status` ist bei laufendem
 Prozess `running`, `waiting`, `idle` oder `error`, sonst `stopped` (gestoppt oder noch nicht gestartet) oder
 `ended` (Prozess hat sich selbst beendet). `layout` ist in der Windows-Terminal-App immer `stack`, in der Mac- und

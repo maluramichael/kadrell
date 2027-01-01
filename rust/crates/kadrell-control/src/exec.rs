@@ -345,7 +345,7 @@ impl Ctx<'_> {
         if let Some(resume) = &n.resume {
             self.check_resumable(resume)?;
         }
-        if n.pi && !self.h.pi_available() {
+        if n.pi && n.model.is_none() && !self.h.pi_available() {
             return Err(ControlError::new("--pi braucht pi und ein Modell unter Einstellungen › Modelle für Funktionen › Pi-Sessions"));
         }
         if n.codex && !self.h.codex_available() {
